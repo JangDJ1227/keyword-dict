@@ -3,7 +3,7 @@ import type { Candidate, Category, KeywordResult, WordLists } from "@/shared/typ
 // 웹앱 주소(VITE_API_URL)가 없을 때 쓰는 브라우저 안 가짜 서버. 실제 서버(apps-script/Code.js)와 같은 action 이름·응답 모양.
 // shortcut: 어린이 단어·브랜드 판정은 서버 로직의 단순판이다. 실제 판정은 apps-script/logic.js가 기준.
 
-type Body = { action: string; pass: string } & Record<string, unknown>;
+type Body = { action: string; idToken: string } & Record<string, unknown>;
 type Env = { ok: boolean; error?: string; code?: string; data?: unknown };
 
 const now = () => new Date().toISOString();
@@ -120,7 +120,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function mockServer(body: Body): Promise<Env> {
   await wait(200);
-  if (!body.pass) return { ok: false, code: "PASS", error: "접속 비밀번호가 틀렸습니다." };
+  if (!body.idToken) return { ok: false, code: "AUTH", error: "로그인해 주세요." };
   const name = String(body.name ?? "");
   switch (body.action) {
     case "status":

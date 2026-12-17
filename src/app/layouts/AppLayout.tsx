@@ -4,8 +4,8 @@ import {
   ClipboardTextIcon,
   GearSixIcon,
   ListChecksIcon,
-  LockSimpleIcon,
   MoonIcon,
+  SignOutIcon,
   SunIcon,
   TagIcon,
 } from "@phosphor-icons/react";
@@ -67,8 +67,8 @@ export const AppLayout = () => {
                 {theme === "dark" ? <SunIcon aria-hidden="true" /> : <MoonIcon aria-hidden="true" />}
               </Button>
               <Button variant="ghost" size="sm" onClick={lock}>
-                <LockSimpleIcon aria-hidden="true" />
-                잠그기
+                <SignOutIcon aria-hidden="true" />
+                로그아웃
               </Button>
             </div>
           </aside>

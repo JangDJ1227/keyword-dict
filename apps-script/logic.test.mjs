@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 // Apps Script처럼 전역 범위에서 불러온다.
 const ctx = {};
 vm.runInNewContext(readFileSync(new URL("./logic.js", import.meta.url), "utf8"), ctx);
-const { parseVolume, hasModelCode, classifyBrand, buildCandidates, toHintKeywords, DEFAULT_CHILD_WORDS } = ctx;
+const { parseVolume, hasModelCode, classifyBrand, buildCandidates, toHintKeywords, DEFAULT_CHILD_WORDS, checkIdTokenClaims } =
+  ctx;
 
 describe("Apps Script logic", () => {
   it("'< 10'은 5로 본다", () => {
@@ -55,5 +56,31 @@ describe("Apps Script logic", () => {
     expect(toHintKeywords(["캠핑 의자", "a", "b", "c", "d", "e"])).toBe(
       `${encodeURIComponent("캠핑의자")},a,b,c,d`,
     );
+  });
+
+  describe("구글 토큰 확인", () => {
+    const ok = {
+      aud: "cid",
+      iss: "https://accounts.google.com",
+      exp: "2000",
+      email: "Me@Example.com",
+      email_verified: "true",
+    };
+    const check = (c) => checkIdTokenClaims(c, "cid", "a@b.com, me@example.com", 1000);
+
+    it("허용 메일은 통과(대소문자 무시)", () => {
+      expect(check(ok)).toBeNull();
+    });
+    it("다른 앱·다른 발급자·만료는 AUTH", () => {
+      expect(check({ ...ok, aud: "other" })[0]).toBe("AUTH");
+      expect(check({ ...ok, iss: "evil.com" })[0]).toBe("AUTH");
+      expect(check({ ...ok, exp: "999" })[0]).toBe("AUTH");
+      expect(checkIdTokenClaims(ok, "", "me@example.com", 1000)[0]).toBe("AUTH");
+    });
+    it("다른 메일·미확인 메일·빈 허용 목록은 DENIED", () => {
+      expect(check({ ...ok, email: "x@example.com" })[0]).toBe("DENIED");
+      expect(check({ ...ok, email_verified: "false" })[0]).toBe("DENIED");
+      expect(checkIdTokenClaims(ok, "cid", "", 1000)[0]).toBe("DENIED");
+    });
   });
 });

@@ -25,10 +25,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # 웹앱 주소는 저장소 변수(Settings → Variables)에서 읽는다. 비어 있으면 가짜 데이터 모드로 배포된다.
+      # 웹앱 주소·구글 클라이언트 ID는 저장소 변수(Settings → Variables)에서 읽는다(둘 다 공개값). 주소가 비면 가짜 데이터 모드.
       - run: pnpm build
         env:
           VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

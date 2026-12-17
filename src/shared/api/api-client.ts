@@ -15,13 +15,17 @@ const API_URL = import.meta.env.VITE_API_URL as string | undefined;
 /** 웹앱 주소가 없으면 브라우저 안의 가짜 서버를 쓴다(디자인·개발 단계). */
 export const isMockMode = !API_URL;
 
-// [Conflict] DQ-04 ↔ Apps Script 백엔드: 쿠키·CSRF를 쓸 수 없어 접속 비밀번호를 요청 본문에 싣는다.
-// 비밀번호는 메모리에만 둔다(Web Storage 저장 금지). 새로고침하면 다시 묻는다.
-let passcode = "";
-export const setPasscode = (value: string) => {
-  passcode = value;
+// [Conflict] DQ-04 ↔ Apps Script 백엔드: 쿠키·CSRF를 쓸 수 없어 구글 ID 토큰을 요청 본문에 싣는다.
+// 토큰은 메모리에만 둔다(Web Storage 저장 금지). 새로고침하거나 만료되면 다시 로그인한다.
+let idToken = "";
+let onAuthExpired = () => {};
+export const setIdToken = (value: string) => {
+  idToken = value;
 };
-export const hasPasscode = () => passcode !== "";
+export const hasIdToken = () => idToken !== "";
+export const setAuthExpiredHandler = (handler: () => void) => {
+  onAuthExpired = handler;
+};
 
 // [Conflict] FB-06 ↔ text/plain POST: Apps Script는 CORS 사전 요청(OPTIONS)을 못 받아서 text/plain으로 보낸다.
 export const apiClient = axios.create({
@@ -39,7 +43,7 @@ interface Envelope {
 
 /** 서버 action 하나를 부른다. 서버는 오류도 200 + {ok:false}로 돌려주므로 여기서 오류로 바꾼다. */
 export async function callApi<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
-  const body = { action, pass: passcode, ...payload };
+  const body = { action, idToken, ...payload };
   let env: Envelope;
   if (isMockMode) {
     env = await mockServer(body);
@@ -52,6 +56,10 @@ export async function callApi<T>(action: string, payload: Record<string, unknown
         throw new ApiError("TIMEOUT", "서버 응답이 너무 늦습니다. 잠시 뒤 다시 해 주세요.");
       throw new ApiError("NETWORK", "서버에 연결하지 못했습니다. 인터넷 연결이나 웹앱 주소를 확인해 주세요.");
     }
+  }
+  if (!env.ok && env.code === "AUTH" && idToken) {
+    idToken = "";
+    onAuthExpired();
   }
   if (!env.ok) throw new ApiError(env.code ?? "SERVER", env.error ?? "요청에 실패했습니다.");
   return env.data as T;
