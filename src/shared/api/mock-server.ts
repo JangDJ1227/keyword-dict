@@ -1,0 +1,178 @@
+import type { Candidate, Category, KeywordResult, WordLists } from "@/shared/types";
+
+// 웹앱 주소(VITE_API_URL)가 없을 때 쓰는 브라우저 안 가짜 서버. 실제 서버(apps-script/Code.js)와 같은 action 이름·응답 모양.
+// shortcut: 어린이 단어·브랜드 판정은 서버 로직의 단순판이다. 실제 판정은 apps-script/logic.js가 기준.
+
+type Body = { action: string; pass: string } & Record<string, unknown>;
+type Env = { ok: boolean; error?: string; code?: string; data?: unknown };
+
+const now = () => new Date().toISOString();
+
+const state = {
+  categories: [
+    {
+      name: "캠핑의자",
+      seeds: ["캠핑의자", "릴렉스체어"],
+      count: 10,
+      extraExclude: [],
+      updatedAt: now(),
+      status: "정상",
+    },
+    { name: "텀블러", seeds: ["텀블러", "보온병"], count: 20, extraExclude: ["스타벅스"], updatedAt: null, status: "" },
+  ] as Category[],
+  candidates: {} as Record<string, Candidate[]>,
+  results: [] as KeywordResult[],
+  lists: {
+    child: [
+      "어린이",
+      "아동",
+      "아기",
+      "초등학생",
+      "초등",
+      "남아",
+      "여아",
+      "유아",
+      "영아",
+      "신생아",
+      "키즈",
+      "베이비",
+      "주니어",
+      "유치원",
+      "아이용",
+      "kids",
+      "baby",
+      "junior",
+    ],
+    brand: [
+      { word: "헬리녹스", kind: "브랜드명" },
+      { word: "스탠리", kind: "브랜드명" },
+      { word: "체어원", kind: "브랜드상품" },
+    ],
+  } as WordLists,
+};
+
+const SUFFIX = [
+  "",
+  "추천",
+  "경량",
+  "접이식",
+  "대형",
+  "1인용",
+  "아이용",
+  "휴대용",
+  "세트",
+  "NB530",
+  "500ml",
+  "키즈",
+  "헬리녹스",
+  "가성비",
+];
+
+function hash(s: string) {
+  let h = 7;
+  for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 100_003;
+  return h;
+}
+
+function makeCandidates(cat: Category): { rows: Candidate[]; removedChild: number } {
+  const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();
+  const exclude = [...state.lists.child, ...cat.extraExclude].map(norm);
+  const seen = new Set<string>();
+  const rows: Candidate[] = [];
+  let removedChild = 0;
+  for (const seed of cat.seeds)
+    for (const suf of SUFFIX) {
+      const keyword = suf.length > 2 && /^[A-Z0-9]/.test(suf) ? `${seed} ${suf}` : `${suf}${seed}`;
+      if (seen.has(keyword)) continue;
+      seen.add(keyword);
+      if (exclude.some((w) => norm(keyword).includes(w))) {
+        removedChild++;
+        continue;
+      }
+      const h = hash(keyword);
+      const pc = suf === "" ? 18_200 : (h % 60) * 90 + 5;
+      const mobile = suf === "" ? 96_400 : (h % 97) * 410 + 5;
+      const brandHit = state.lists.brand.find((b) => norm(keyword).includes(norm(b.word)));
+      const brand = brandHit
+        ? brandHit.kind
+        : /[a-z]+\d+|\d+[a-z]+/i.test(keyword) && !/\d+ml/i.test(keyword)
+          ? "품번"
+          : "";
+      rows.push({
+        keyword,
+        pc,
+        mobile,
+        total: pc + mobile,
+        comp: (["낮음", "중간", "높음"] as const)[h % 3],
+        brand,
+        selected: false,
+      });
+    }
+  rows.sort((a, b) => b.total - a.total);
+  rows
+    .filter((r) => r.brand === "")
+    .slice(0, cat.count)
+    .forEach((r) => (r.selected = true));
+  return { rows, removedChild };
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function mockServer(body: Body): Promise<Env> {
+  await wait(200);
+  if (!body.pass) return { ok: false, code: "PASS", error: "접속 비밀번호가 틀렸습니다." };
+  const name = String(body.name ?? "");
+  switch (body.action) {
+    case "status":
+      return { ok: true, data: { mock: true, hasKeys: false } };
+    case "categories":
+      return { ok: true, data: state.categories };
+    case "saveCategory": {
+      const cat = body.category as Category;
+      const prev = String(body.prevName ?? cat.name);
+      const i = state.categories.findIndex((c) => c.name === prev);
+      if (i >= 0) state.categories[i] = { ...state.categories[i], ...cat };
+      else state.categories.push({ ...cat, updatedAt: null, status: "" });
+      return { ok: true, data: null };
+    }
+    case "deleteCategory":
+      state.categories = state.categories.filter((c) => c.name !== name);
+      delete state.candidates[name];
+      state.results = state.results.filter((r) => r.name !== name);
+      return { ok: true, data: null };
+    case "fetch": {
+      const targets = name === "all" ? state.categories : state.categories.filter((c) => c.name === name);
+      let count = 0;
+      let removedChild = 0;
+      for (const cat of targets) {
+        const made = makeCandidates(cat);
+        state.candidates[cat.name] = made.rows;
+        count += made.rows.length;
+        removedChild += made.removedChild;
+        cat.updatedAt = now();
+        cat.status = "정상";
+      }
+      return { ok: true, data: { count, removedChild, failed: [] } };
+    }
+    case "candidates":
+      return { ok: true, data: state.candidates[name] ?? [] };
+    case "saveSelection": {
+      const keywords = body.keywords as string[];
+      const rows = state.candidates[name] ?? [];
+      rows.forEach((r) => (r.selected = keywords.includes(r.keyword)));
+      const picked = rows.filter((r) => r.selected).map((r) => r.keyword);
+      const result = { name, title: picked.join(" "), tags: picked.join(","), count: picked.length, createdAt: now() };
+      state.results = [...state.results.filter((r) => r.name !== name), result];
+      return { ok: true, data: result };
+    }
+    case "results":
+      return { ok: true, data: state.results };
+    case "lists":
+      return { ok: true, data: state.lists };
+    case "saveLists":
+      state.lists = body.lists as WordLists;
+      return { ok: true, data: null };
+    default:
+      return { ok: false, code: "ACTION", error: `알 수 없는 요청: ${body.action}` };
+  }
+}

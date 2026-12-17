@@ -1,0 +1,38 @@
+import type { BrandKind, Candidate, Comp } from "@/shared/types";
+
+export interface CandidateFilter {
+  query: string;
+  min: number | null;
+  max: number | null;
+  comp: Comp; // "" = 전체
+  include: Record<Exclude<BrandKind, "">, boolean>; // 켜면 그 브랜드 종류도 보인다
+}
+
+export const defaultFilter: CandidateFilter = {
+  query: "",
+  min: null,
+  max: null,
+  comp: "",
+  include: { 브랜드명: false, 브랜드상품: false, 품번: false },
+};
+
+const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();
+
+/** 표에 보일 줄만 고른다. 선택 상태는 건드리지 않는다. */
+export function filterCandidates(rows: Candidate[], f: CandidateFilter): Candidate[] {
+  const q = norm(f.query);
+  return rows.filter(
+    (r) =>
+      (q === "" || norm(r.keyword).includes(q)) &&
+      (f.min === null || r.total >= f.min) &&
+      (f.max === null || r.total <= f.max) &&
+      (f.comp === "" || r.comp === f.comp) &&
+      (r.brand === "" || f.include[r.brand]),
+  );
+}
+
+/** "5,000" 같은 입력을 숫자로. 비었거나 숫자가 아니면 null. */
+export function parseNumberInput(text: string): number | null {
+  const n = Number(text.replace(/[,\s]/g, ""));
+  return text.trim() === "" || Number.isNaN(n) ? null : n;
+}

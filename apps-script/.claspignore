@@ -1,0 +1,3 @@
+**/*.test.mjs
+.clasp.json.example
+README.md

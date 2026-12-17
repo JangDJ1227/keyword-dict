@@ -1,0 +1,259 @@
+import { useState } from "react";
+
+import { toast } from "sonner";
+
+import { ApiError } from "@/shared/api";
+import { CopyButtons } from "@/shared/components/CopyButtons";
+import { StateBox } from "@/shared/components/StateBox";
+import { Badge } from "@/shared/components/ui/badge";
+import { Button } from "@/shared/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/components/ui/card";
+import { Input } from "@/shared/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/shared/components/ui/native-select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/components/ui/table";
+import { formatNumber } from "@/shared/lib";
+import type { Candidate, Comp } from "@/shared/types";
+
+import { type CandidateFilter, defaultFilter, filterCandidates, parseNumberInput } from "./filter-candidates";
+import { useCandidates, useSaveSelection } from "./useCandidates";
+
+interface CategoryOption {
+  name: string;
+  count: number;
+}
+
+const BRAND_KINDS = ["브랜드명", "브랜드상품", "품번"] as const;
+const BRAND_LABEL = { 브랜드명: "브랜드명", 브랜드상품: "브랜드 상품", 품번: "품번" };
+
+/** 카테고리를 골라 후보를 거르고 체크한다. */
+export const CandidatePicker = ({ categories }: { categories: CategoryOption[] }) => {
+  const [name, setName] = useState(categories[0]?.name ?? "");
+  const { data, isPending, isError, error, refetch, dataUpdatedAt } = useCandidates(name);
+  const target = categories.find((c) => c.name === name)?.count ?? 10;
+
+  if (categories.length === 0)
+    return <StateBox>카테고리가 없어요. 카테고리 화면에서 먼저 추가하고 [가져오기]를 눌러 주세요.</StateBox>;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <label htmlFor="cand-cat" className="text-sm text-muted-foreground">
+          카테고리
+        </label>
+        <NativeSelect id="cand-cat" value={name} onChange={(e) => setName(e.target.value)}>
+          {categories.map((c) => (
+            <NativeSelectOption key={c.name} value={c.name}>
+              {c.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
+      {isPending ? (
+        <StateBox>{name} 후보를 불러오는 중이에요.</StateBox>
+      ) : isError ? (
+        <StateBox tone="error">
+          {error instanceof ApiError ? error.message : "후보를 불러오지 못했습니다."}{" "}
+          <Button variant="link" onClick={() => void refetch()}>
+            다시 시도
+          </Button>
+        </StateBox>
+      ) : data.length === 0 ? (
+        <StateBox>아직 후보가 없어요. 카테고리 화면에서 {name}의 [가져오기]를 눌러 주세요.</StateBox>
+      ) : (
+        // 새로 가져오면 체크 상태를 서버 값으로 다시 시작한다
+        <CandidateBoard key={`${name}-${dataUpdatedAt}`} name={name} rows={data} target={target} />
+      )}
+    </div>
+  );
+};
+
+const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[]; target: number }) => {
+  const [picked, setPicked] = useState(() => new Set(rows.filter((r) => r.selected).map((r) => r.keyword)));
+  const [filter, setFilter] = useState<CandidateFilter>(defaultFilter);
+  const [minText, setMinText] = useState("");
+  const [maxText, setMaxText] = useState("");
+  const save = useSaveSelection();
+
+  const visible = filterCandidates(rows, filter);
+  const pickedKeywords = rows.filter((r) => picked.has(r.keyword)).map((r) => r.keyword); // 합계 순
+  const over = picked.size > target;
+
+  const toggle = (keyword: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(keyword)) next.delete(keyword);
+      else next.add(keyword);
+      return next;
+    });
+
+  const reset = () => {
+    setFilter(defaultFilter);
+    setMinText("");
+    setMaxText("");
+  };
+
+  const submit = () =>
+    save.mutate(
+      { name, keywords: pickedKeywords },
+      {
+        onSuccess: () => toast.success(`${name} ${pickedKeywords.length}개 저장됨`),
+        onError: (err) => toast.error(err instanceof ApiError ? err.message : "저장하지 못했습니다."),
+      },
+    );
+
+  return (
+    <div className="grid items-start gap-5 xl:grid-cols-[1fr_24rem]">
+      <Card>
+        <CardContent className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {BRAND_KINDS.map((kind) => (
+              <label key={kind} className="flex items-center gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={filter.include[kind]}
+                  onChange={(e) => setFilter({ ...filter, include: { ...filter.include, [kind]: e.target.checked } })}
+                />
+                {BRAND_LABEL[kind]} 포함
+              </label>
+            ))}
+            <span className="ml-auto text-sm text-muted-foreground tabular-nums" aria-live="polite">
+              표시 {formatNumber(visible.length)}개 · 고른 개수{" "}
+              <b className={over ? "text-warning" : "text-foreground"}>{picked.size}</b> / {target}
+            </span>
+          </div>
+          <div className="flex flex-col gap-2 border-t pt-3">
+            <Input
+              aria-label="키워드 검색"
+              placeholder="키워드 검색 (예: 의자)"
+              value={filter.query}
+              onChange={(e) => setFilter({ ...filter, query: e.target.value })}
+            />
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-muted-foreground">합계 검색량</span>
+              <Input
+                aria-label="합계 검색량 최소"
+                inputMode="numeric"
+                placeholder="최소"
+                className="w-28 text-right tabular-nums"
+                value={minText}
+                onChange={(e) => {
+                  setMinText(e.target.value);
+                  setFilter({ ...filter, min: parseNumberInput(e.target.value) });
+                }}
+              />
+              <span className="text-muted-foreground">~</span>
+              <Input
+                aria-label="합계 검색량 최대"
+                inputMode="numeric"
+                placeholder="최대"
+                className="w-28 text-right tabular-nums"
+                value={maxText}
+                onChange={(e) => {
+                  setMaxText(e.target.value);
+                  setFilter({ ...filter, max: parseNumberInput(e.target.value) });
+                }}
+              />
+              <span className="text-muted-foreground">경쟁</span>
+              <NativeSelect
+                aria-label="경쟁"
+                value={filter.comp}
+                onChange={(e) => setFilter({ ...filter, comp: e.target.value as Comp })}
+              >
+                <NativeSelectOption value="">전체</NativeSelectOption>
+                <NativeSelectOption value="낮음">낮음</NativeSelectOption>
+                <NativeSelectOption value="중간">중간</NativeSelectOption>
+                <NativeSelectOption value="높음">높음</NativeSelectOption>
+              </NativeSelect>
+              <Button variant="outline" size="sm" onClick={reset}>
+                초기화
+              </Button>
+            </div>
+          </div>
+          {visible.length === 0 ? (
+            <StateBox>조건에 맞는 키워드가 없어요. 검색어나 숫자 필터를 바꾸거나 [초기화]를 눌러 주세요.</StateBox>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-10">
+                    <span className="sr-only">선택</span>
+                  </TableHead>
+                  <TableHead>키워드</TableHead>
+                  <TableHead className="text-right">PC</TableHead>
+                  <TableHead className="text-right">모바일</TableHead>
+                  <TableHead className="text-right">합계</TableHead>
+                  <TableHead>경쟁</TableHead>
+                  <TableHead>브랜드</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visible.map((r) => (
+                  <TableRow key={r.keyword} data-state={picked.has(r.keyword) ? "selected" : undefined}>
+                    <TableCell>
+                      <input
+                        type="checkbox"
+                        aria-label={`${r.keyword} 선택`}
+                        checked={picked.has(r.keyword)}
+                        onChange={() => toggle(r.keyword)}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Highlight text={r.keyword} query={filter.query} />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{formatNumber(r.pc)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{formatNumber(r.mobile)}</TableCell>
+                    <TableCell className="text-right font-semibold tabular-nums">{formatNumber(r.total)}</TableCell>
+                    <TableCell>{r.comp || "-"}</TableCell>
+                    <TableCell>
+                      {r.brand && (
+                        <Badge variant="outline" className="border-warning-border bg-warning-bg text-warning">
+                          {BRAND_LABEL[r.brand]}
+                        </Badge>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          <p className="text-xs text-muted-foreground">
+            검색·숫자 필터는 보기만 줄여요. 숨겨진 키워드도 고른 상태는 그대로예요. 검색량 10 미만은 5로 계산해요.
+          </p>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>바로 복사</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <CopyButtons keywords={pickedKeywords} />
+          {over && (
+            <p className="text-sm text-warning">
+              정한 개수({target}개)보다 {picked.size - target}개 더 골랐어요.
+            </p>
+          )}
+          <div className="flex items-center gap-2">
+            <Button variant="outline" disabled={save.isPending} onClick={submit}>
+              {save.isPending ? "저장 중" : "저장"}
+            </Button>
+            <span className="text-xs text-muted-foreground">저장하면 결과·복사 화면에 남아요.</span>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+};
+
+/** 검색어와 같은 부분을 강조한다(공백 무시는 표시에선 생략: 연속 일치만 강조). */
+const Highlight = ({ text, query }: { text: string; query: string }) => {
+  const q = query.trim();
+  const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  if (i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark className="rounded-sm bg-accent text-accent-foreground">{text.slice(i, i + q.length)}</mark>
+      {text.slice(i + q.length)}
+    </>
+  );
+};

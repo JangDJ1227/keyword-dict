@@ -1,0 +1,52 @@
+version: 1
+labels:
+  - name: "type:feature"
+    description: 새 기능 또는 기능 개선
+    color: "a2eeef"
+    category: type
+    migrated_from:
+      - enhancement
+  - name: "type:bug"
+    description: 의도대로 동작하지 않는 문제
+    color: "d73a4a"
+    category: type
+    migrated_from:
+      - bug
+  - name: "type:task"
+    description: 기능·버그·문서가 아닌 작업 단위 (상위 이슈 기본값)
+    color: "0075ca"
+    category: type
+  - name: "type:docs"
+    description: 문서만 바꾸는 작업
+    color: "0e8a16"
+    category: type
+    migrated_from:
+      - documentation
+  - name: "type:refactor"
+    description: 동작 변화 없는 내부 구조 정리
+    color: "fbca04"
+    category: type
+  - name: "type:test"
+    description: 테스트 추가 또는 테스트 환경 작업
+    color: "c2e0c6"
+    category: type
+  - name: "type:chore"
+    description: 다른 Type에 맞지 않는 유지보수 작업
+    color: "e4e669"
+    category: type
+  - name: "scope:frontend"
+    description: frontend/ (React) 화면·클라이언트
+    color: "1d76db"
+    category: scope
+  - name: "scope:backend"
+    description: backend/ (Spring Boot) 서버·API·DB
+    color: "5319e7"
+    category: scope
+  - name: "scope:infra"
+    description: 빌드·배포·CI·Docker·서버 설정
+    color: "bfd4f2"
+    category: scope
+  - name: "scope:docs"
+    description: 저장소 문서·README
+    color: "d4c5f9"
+    category: scope

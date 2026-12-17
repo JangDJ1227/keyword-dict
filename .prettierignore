@@ -1,0 +1,19 @@
+node_modules
+
+# 빌드 결과물
+dist
+public
+
+# 설정·잠금·문서 파일
+*.lock
+*.config.js
+*.config.ts
+*.config.mjs
+*.md
+pnpm-lock.yaml
+
+# 테스트 리포트
+coverage
+
+# Apps Script(clasp)는 frontend-harness 범위 밖
+apps-script

@@ -1,0 +1,237 @@
+// 키워드 사전 서버. 구글 시트에 붙은 Apps Script 웹앱(실행: 나 / 액세스: 모든 사용자).
+// 비밀값은 스크립트 속성에만 둔다: APP_PASS, NAVER_API_KEY, NAVER_SECRET, NAVER_CUSTOMER_ID, MOCK(선택, "1"이면 샘플 응답).
+// 화면(src/shared/types/keyword.types.ts)과 주고받는 모양을 바꾸면 양쪽을 같이 고친다.
+
+var SHEETS = {
+  category: { name: '카테고리', headers: ['카테고리', '시작키워드', '개수', '추가제외어', '마지막갱신', '상태'] },
+  candidate: { name: '후보', headers: ['카테고리', '키워드', 'PC', '모바일', '합계', '경쟁', '브랜드', '선택', '가져온날'] },
+  result: { name: '결과', headers: ['카테고리', '상품명용', '태그용', '개수', '만든날'] },
+  child: { name: '제외어', headers: ['단어'] },
+  brand: { name: '브랜드', headers: ['단어', '종류'] },
+};
+
+var WRITE_ACTIONS = { saveCategory: 1, deleteCategory: 1, fetch: 1, saveSelection: 1, saveLists: 1 };
+var TIME_BUDGET_MS = 5 * 60 * 1000; // 6분 실행 한도 안쪽
+
+function doPost(e) {
+  var out;
+  try {
+    var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    checkPass(body.pass);
+    out = { ok: true, data: runAction(body) };
+  } catch (err) {
+    out = { ok: false, code: err.code || 'SERVER', error: err.code ? err.message : '서버 오류: ' + err.message };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function fail(code, message) {
+  var err = new Error(message);
+  err.code = code;
+  throw err;
+}
+
+function prop(key) {
+  return PropertiesService.getScriptProperties().getProperty(key) || '';
+}
+
+function checkPass(pass) {
+  var expected = prop('APP_PASS');
+  if (!expected) fail('SETUP', '서버에 접속 비밀번호(APP_PASS)가 아직 없습니다. 스크립트 속성에 넣어 주세요.');
+  if (String(pass || '') !== expected) fail('PASS', '접속 비밀번호가 틀렸습니다.');
+}
+
+function runAction(body) {
+  var handler = ACTIONS[body.action];
+  if (!handler) fail('ACTION', '알 수 없는 요청: ' + body.action);
+  if (!WRITE_ACTIONS[body.action]) return handler(body);
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) fail('BUSY', '다른 작업이 진행 중입니다. 잠시 뒤 다시 해 주세요.');
+  try {
+    return handler(body);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+var ACTIONS = {
+  status: function () {
+    return { mock: prop('MOCK') === '1', hasKeys: !!(prop('NAVER_API_KEY') && prop('NAVER_SECRET') && prop('NAVER_CUSTOMER_ID')) };
+  },
+  categories: function () {
+    return readCategories();
+  },
+  saveCategory: function (b) {
+    var c = b.category || {};
+    var name = String(c.name || '').trim();
+    var seeds = (c.seeds || []).map(String).filter(String);
+    if (!name || seeds.length === 0 || seeds.length > 5) fail('INPUT', '이름과 시작 키워드(1~5개)를 확인해 주세요.');
+    var prev = b.prevName || name;
+    var cats = readCategories();
+    if (prev !== name && cats.some(function (x) { return x.name === name; })) fail('INPUT', '같은 이름의 카테고리가 이미 있어요.');
+    var found = false;
+    cats = cats.map(function (x) {
+      if (x.name !== prev) return x;
+      found = true;
+      return { name: name, seeds: seeds, count: c.count === 20 ? 20 : 10, extraExclude: c.extraExclude || [], updatedAt: x.updatedAt, status: x.status };
+    });
+    if (!found) cats.push({ name: name, seeds: seeds, count: c.count === 20 ? 20 : 10, extraExclude: c.extraExclude || [], updatedAt: null, status: '' });
+    writeCategories(cats);
+    if (prev !== name) renameEverywhere(prev, name);
+    return null;
+  },
+  deleteCategory: function (b) {
+    writeCategories(readCategories().filter(function (x) { return x.name !== b.name; }));
+    replaceRows(SHEETS.candidate, b.name, []);
+    replaceRows(SHEETS.result, b.name, []);
+    return null;
+  },
+  fetch: function (b) {
+    return fetchCategories(b.name);
+  },
+  candidates: function (b) {
+    return readRows(SHEETS.candidate)
+      .filter(function (r) { return r[0] === b.name; })
+      .map(function (r) {
+        return { keyword: String(r[1]), pc: Number(r[2]), mobile: Number(r[3]), total: Number(r[4]), comp: String(r[5]), brand: String(r[6]), selected: r[7] === true };
+      });
+  },
+  saveSelection: function (b) {
+    var keep = {};
+    (b.keywords || []).forEach(function (k) { keep[k] = true; });
+    var picked = [];
+    var rows = readRows(SHEETS.candidate).filter(function (r) { return r[0] === b.name; });
+    rows.forEach(function (r) {
+      r[7] = !!keep[String(r[1])];
+      if (r[7]) picked.push(String(r[1]));
+    });
+    replaceRows(SHEETS.candidate, b.name, rows);
+    var result = { name: b.name, title: picked.join(' '), tags: picked.join(','), count: picked.length, createdAt: new Date().toISOString() };
+    replaceRows(SHEETS.result, b.name, [[b.name, result.title, result.tags, result.count, new Date()]]);
+    return result;
+  },
+  results: function () {
+    return readRows(SHEETS.result).map(function (r) {
+      return { name: String(r[0]), title: String(r[1]), tags: String(r[2]), count: Number(r[3]), createdAt: toIso(r[4]) };
+    });
+  },
+  lists: function () {
+    return readLists();
+  },
+  saveLists: function (b) {
+    var l = b.lists || {};
+    writeAll(SHEETS.child, (l.child || []).map(function (w) { return [w]; }));
+    writeAll(SHEETS.brand, (l.brand || []).map(function (x) { return [x.word, x.kind]; }));
+    return null;
+  },
+};
+
+function fetchCategories(name) {
+  var started = Date.now();
+  var cats = readCategories();
+  var targets = name === 'all' ? cats : cats.filter(function (c) { return c.name === name; });
+  if (targets.length === 0) fail('INPUT', '카테고리를 찾지 못했습니다.');
+  var lists = readLists();
+  var summary = { count: 0, removedChild: 0, failed: [] };
+  targets.forEach(function (cat, i) {
+    if (Date.now() - started > TIME_BUDGET_MS) {
+      summary.failed.push({ name: cat.name, reason: '시간 초과, 다시 실행해 주세요' });
+      return;
+    }
+    if (i > 0) Utilities.sleep(1000); // 카테고리 사이 1초(속도 한도)
+    try {
+      var list = prop('MOCK') === '1' ? sampleKeywordList(cat.seeds) : naverKeywords(cat.seeds);
+      var built = buildCandidates(list, { child: lists.child, extraExclude: cat.extraExclude, brand: lists.brand, count: cat.count });
+      var now = new Date();
+      replaceRows(SHEETS.candidate, cat.name, built.rows.map(function (r) {
+        return [cat.name, r.keyword, r.pc, r.mobile, r.total, r.comp, r.brand, r.selected, now];
+      }));
+      cat.updatedAt = now.toISOString();
+      cat.status = '정상';
+      summary.count += built.rows.length;
+      summary.removedChild += built.removedChild;
+    } catch (err) {
+      cat.status = err.message;
+      summary.failed.push({ name: cat.name, reason: err.message });
+    }
+  });
+  writeCategories(cats);
+  return summary;
+}
+
+// ---- 시트 읽기·쓰기 ----
+
+function sheetOf(def) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(def.name);
+  if (!sh) {
+    sh = ss.insertSheet(def.name);
+    sh.getRange(1, 1, 1, def.headers.length).setValues([def.headers]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    if (def === SHEETS.child) writeAll(def, DEFAULT_CHILD_WORDS.map(function (w) { return [w]; }));
+  }
+  return sh;
+}
+
+function readRows(def) {
+  var sh = sheetOf(def);
+  var n = sh.getLastRow() - 1;
+  return n > 0 ? sh.getRange(2, 1, n, def.headers.length).getValues() : [];
+}
+
+function writeAll(def, rows) {
+  var sh = sheetOf(def);
+  var n = sh.getLastRow() - 1;
+  if (n > 0) sh.getRange(2, 1, n, def.headers.length).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, def.headers.length).setValues(rows.map(safeRow));
+}
+
+/** 첫 칸이 name인 줄만 바꾼다. */
+function replaceRows(def, name, rows) {
+  writeAll(def, readRows(def).filter(function (r) { return r[0] !== name; }).concat(rows));
+}
+
+function renameEverywhere(prev, name) {
+  [SHEETS.candidate, SHEETS.result].forEach(function (def) {
+    writeAll(def, readRows(def).map(function (r) { if (r[0] === prev) r[0] = name; return r; }));
+  });
+}
+
+// "=", "+" 로 시작하는 키워드가 수식으로 바뀌지 않게 막는다.
+function safeRow(row) {
+  return row.map(function (v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; });
+}
+
+function splitWords(v) {
+  return String(v || '').split(',').map(function (s) { return s.trim(); }).filter(String);
+}
+
+function toIso(v) {
+  return v instanceof Date ? v.toISOString() : v ? String(v) : null;
+}
+
+function readCategories() {
+  return readRows(SHEETS.category).map(function (r) {
+    return { name: String(r[0]), seeds: splitWords(r[1]), count: Number(r[2]) === 20 ? 20 : 10, extraExclude: splitWords(r[3]), updatedAt: toIso(r[4]), status: String(r[5] || '') };
+  });
+}
+
+function writeCategories(cats) {
+  writeAll(SHEETS.category, cats.map(function (c) {
+    return [c.name, c.seeds.join(', '), c.count, c.extraExclude.join(', '), c.updatedAt ? new Date(c.updatedAt) : '', c.status || ''];
+  }));
+}
+
+function readLists() {
+  return {
+    child: readRows(SHEETS.child).map(function (r) { return String(r[0]).trim(); }).filter(String),
+    brand: readRows(SHEETS.brand)
+      .filter(function (r) { return String(r[0]).trim() && (r[1] === '브랜드명' || r[1] === '브랜드상품'); })
+      .map(function (r) { return { word: String(r[0]).trim(), kind: r[1] }; }),
+  };
+}
+
+/** 시트 메뉴에서 한 번 실행하면 탭 5개를 만든다(없어도 첫 요청 때 자동으로 생김). */
+function setup() {
+  Object.keys(SHEETS).forEach(function (k) { sheetOf(SHEETS[k]); });
+}
