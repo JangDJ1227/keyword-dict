@@ -1,5 +1,6 @@
 // 키워드 사전 서버. 구글 시트에 붙은 Apps Script 웹앱(실행: 나 / 액세스: 모든 사용자).
-// 비밀값은 스크립트 속성에만 둔다: APP_PASS, NAVER_API_KEY, NAVER_SECRET, NAVER_CUSTOMER_ID, MOCK(선택, "1"이면 샘플 응답).
+// 설정은 스크립트 속성에만 둔다: GOOGLE_CLIENT_ID, ALLOWED_EMAILS(쉼표로 여러 개), NAVER_API_KEY, NAVER_SECRET, NAVER_CUSTOMER_ID, MOCK(선택, "1"이면 샘플 응답).
+// 로그인은 구글 ID 토큰으로 한다. 비밀번호는 이 앱을 지나가지 않는다.
 // 화면(src/shared/types/keyword.types.ts)과 주고받는 모양을 바꾸면 양쪽을 같이 고친다.
 
 var SHEETS = {
@@ -17,7 +18,7 @@ function doPost(e) {
   var out;
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    checkPass(body.pass);
+    checkAuth(body.idToken);
     out = { ok: true, data: runAction(body) };
   } catch (err) {
     out = { ok: false, code: err.code || 'SERVER', error: err.code ? err.message : '서버 오류: ' + err.message };
@@ -35,10 +36,28 @@ function prop(key) {
   return PropertiesService.getScriptProperties().getProperty(key) || '';
 }
 
-function checkPass(pass) {
-  var expected = prop('APP_PASS');
-  if (!expected) fail('SETUP', '서버에 접속 비밀번호(APP_PASS)가 아직 없습니다. 스크립트 속성에 넣어 주세요.');
-  if (String(pass || '') !== expected) fail('PASS', '접속 비밀번호가 틀렸습니다.');
+function checkAuth(idToken) {
+  var clientId = prop('GOOGLE_CLIENT_ID');
+  var allowed = prop('ALLOWED_EMAILS');
+  if (!clientId || !allowed) fail('SETUP', '서버에 GOOGLE_CLIENT_ID·ALLOWED_EMAILS가 아직 없습니다. 스크립트 속성에 넣어 주세요.');
+  if (!idToken) fail('AUTH', '로그인해 주세요.');
+  // 검증한 토큰은 만료 때까지 캐시해 요청마다 구글을 부르지 않는다(원문 대신 해시를 키로).
+  var key = 'tok:' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, idToken));
+  var cache = CacheService.getScriptCache();
+  if (cache.get(key)) return;
+  // tokeninfo가 서명·만료를 검증한다. 토큰은 URL 대신 본문으로 보낸다.
+  var res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo', {
+    method: 'post',
+    payload: { id_token: idToken },
+    muteHttpExceptions: true,
+  });
+  if (res.getResponseCode() !== 200) fail('AUTH', '로그인이 만료됐거나 올바르지 않아요. 다시 로그인해 주세요.');
+  var claims = JSON.parse(res.getContentText());
+  var nowSec = Math.floor(Date.now() / 1000);
+  var err = checkIdTokenClaims(claims, clientId, allowed, nowSec);
+  if (err) fail(err[0], err[1]);
+  var ttl = Math.min(Number(claims.exp) - nowSec, 21600);
+  if (ttl > 0) cache.put(key, '1', ttl);
 }
 
 function runAction(body) {

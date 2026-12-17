@@ -100,3 +100,23 @@ function toHintKeywords(seeds) {
     .map(encodeURIComponent)
     .join(',');
 }
+
+/**
+ * 구글 ID 토큰 내용(tokeninfo 응답)을 확인한다. 통과하면 null, 아니면 [code, 메시지].
+ * AUTH = 다시 로그인하면 풀림, DENIED = 허용되지 않은 계정.
+ */
+function checkIdTokenClaims(claims, clientId, allowedEmails, nowSec) {
+  var c = claims || {};
+  if (!clientId || c.aud !== clientId) return ['AUTH', '이 앱의 로그인이 아닙니다. 다시 로그인해 주세요.'];
+  if (c.iss !== 'accounts.google.com' && c.iss !== 'https://accounts.google.com')
+    return ['AUTH', '구글 로그인이 아닙니다.'];
+  if (!(Number(c.exp) > nowSec)) return ['AUTH', '로그인이 만료됐어요. 다시 로그인해 주세요.'];
+  if (String(c.email_verified) !== 'true') return ['DENIED', '확인되지 않은 메일입니다.'];
+  var email = String(c.email || '').trim().toLowerCase();
+  var allowed = String(allowedEmails || '')
+    .split(',')
+    .map(function (s) { return s.trim().toLowerCase(); })
+    .filter(String);
+  if (!email || allowed.indexOf(email) < 0) return ['DENIED', '허용되지 않은 계정입니다.'];
+  return null;
+}

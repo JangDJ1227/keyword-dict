@@ -3,20 +3,21 @@
 국내·해외 위탁 상품명과 태그에 넣을 키워드를 카테고리별로 모아 두는 도구. 네이버 검색광고 연관 키워드를 가져와서 어린이 대상 단어를 빼고, 브랜드·품번을 표시한 뒤 10개 또는 20개를 골라 복사한다.
 
 ```
-브라우저(GitHub Pages)  ──POST text/plain {action, pass}──▶  Apps Script 웹앱(시트에 붙음)
+브라우저(GitHub Pages)  ──POST text/plain {action, idToken}──▶  Apps Script 웹앱(시트에 붙음)
        키 없음                                                  │ 스크립트 속성의 키로 서명
                                                                ├─▶ 네이버 검색광고 API /keywordstool
                                                                └─▶ 구글 시트(카테고리·후보·결과·제외어·브랜드)
 ```
 
 - API 키는 Apps Script **스크립트 속성**에만 있다. 레포·브라우저·네트워크에는 나오지 않는다.
-- 웹앱 주소는 공개돼도 되지만, 접속 비밀번호(`APP_PASS`)가 있어야 쓸 수 있다. 비밀번호는 브라우저에 저장하지 않는다.
+- 로그인은 구글 계정으로 한다. 비밀번호는 이 앱을 지나가지 않는다(구글 2단계 인증도 그대로).
+- 서버는 구글 ID 토큰을 검증(서명·만료·클라이언트 ID)하고 `ALLOWED_EMAILS`에 있는 메일만 통과시킨다. 토큰은 브라우저 메모리에만 있다.
 
 ## 개발
 
 ```bash
 pnpm install
-pnpm dev          # VITE_API_URL이 없으면 브라우저 안 가짜 데이터로 동작(아무 비밀번호나 열림)
+pnpm dev          # VITE_API_URL이 없으면 브라우저 안 가짜 데이터로 동작(로그인 없이 열림)
 pnpm tsc && pnpm lint && pnpm format:check && pnpm test && pnpm build
 ```
 
@@ -25,6 +26,13 @@ pnpm tsc && pnpm lint && pnpm format:check && pnpm test && pnpm build
 - 서버: `apps-script/`(clasp). `logic.js`는 순수 함수라 `pnpm test`로 검사된다.
 
 ## 처음 설정 (사람이 직접)
+
+### 0. 구글 로그인용 클라이언트 ID (한 번만)
+1. https://console.cloud.google.com → 프로젝트 만들기(이름 예: keyword-dict).
+2. **API 및 서비스 → OAuth 동의 화면**: 사용자 유형 = 외부, 앱 이름·지원 메일 입력. 테스트 사용자에 내 구글 메일 추가(게시 안 해도 됨).
+3. **사용자 인증 정보 → 사용자 인증 정보 만들기 → OAuth 클라이언트 ID**: 유형 = 웹 애플리케이션.
+   - 승인된 JavaScript 원본: `https://jangdj1227.github.io`, `http://localhost:5173` (리디렉션 URI는 비워 둠)
+4. 나온 **클라이언트 ID**(`…apps.googleusercontent.com`)를 복사한다. 공개값이라 비밀이 아니다. 클라이언트 보안 비밀번호는 쓰지 않는다.
 
 ### 1. 구글 시트 + Apps Script
 1. 구글 시트를 새로 만든다(이름 예: 키워드 사전).
@@ -35,7 +43,8 @@ pnpm tsc && pnpm lint && pnpm format:check && pnpm test && pnpm build
 5. **프로젝트 설정 → 스크립트 속성**에 넣는다(값은 직접 입력, 어디에도 적지 않기):
    | 속성 | 값 | 언제 |
    |---|---|---|
-   | `APP_PASS` | 접속 비밀번호(아무 긴 글자) | 지금 |
+   | `GOOGLE_CLIENT_ID` | 0단계의 클라이언트 ID | 지금 |
+   | `ALLOWED_EMAILS` | 들어올 구글 메일(여러 개면 쉼표) | 지금 |
    | `MOCK` | `1` | 지금(키 넣기 전까지 샘플 응답) |
    | `NAVER_API_KEY` | 검색광고 엑세스라이선스 | 로직 다듬을 때 |
    | `NAVER_SECRET` | 검색광고 비밀키 | 로직 다듬을 때 |
@@ -45,7 +54,7 @@ pnpm tsc && pnpm lint && pnpm format:check && pnpm test && pnpm build
 
 ### 2. GitHub
 1. 저장소 **Settings → Pages → Source = GitHub Actions**.
-2. **Settings → Secrets and variables → Actions → Variables**에 `VITE_API_URL` = 위의 `/exec` 주소. (비밀값 아님. 비워 두면 가짜 데이터로 배포된다.)
+2. **Settings → Secrets and variables → Actions → Variables**에 `VITE_API_URL` = 위의 `/exec` 주소, `VITE_GOOGLE_CLIENT_ID` = 0단계의 클라이언트 ID. (둘 다 비밀값 아님. 주소를 비워 두면 가짜 데이터로 배포된다.)
 3. main에 병합되면 `Deploy Pages`가 `https://<계정>.github.io/keyword-dict/`로 배포한다.
 
 ### 3. 네이버 키를 넣은 뒤
