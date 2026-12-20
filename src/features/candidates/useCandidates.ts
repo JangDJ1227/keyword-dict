@@ -8,7 +8,8 @@ export const useCandidates = (name: string) =>
 export const useSaveSelection = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ name, keywords }: { name: string; keywords: string[] }) => saveSelection(name, keywords),
+    mutationFn: ({ name, keywords, title }: { name: string; keywords: string[]; title?: string }) =>
+      saveSelection(name, keywords, title),
     onSuccess: () => queryClient.invalidateQueries(),
   });
 };

@@ -11,6 +11,7 @@ const row = (keyword: string, total: number, extra: Partial<Candidate> = {}): Ca
   total,
   comp: "중간",
   brand: "",
+  fit: "적합",
   selected: false,
   ...extra,
 });
@@ -50,5 +51,24 @@ describe("parseNumberInput", () => {
     expect(parseNumberInput("5,000")).toBe(5000);
     expect(parseNumberInput("")).toBeNull();
     expect(parseNumberInput("abc")).toBeNull();
+  });
+});
+
+describe("검색량 기준·관련 여부", () => {
+  const pcMobile = [
+    row("A", 0, { pc: 900, mobile: 100, total: 1000 }),
+    row("B", 0, { pc: 100, mobile: 1900, total: 2000 }),
+  ];
+
+  it("최소·최대를 합계·PC·모바일 중 고른 기준에 적용한다", () => {
+    expect(names(filterCandidates(pcMobile, { ...defaultFilter, min: 1500 }))).toEqual(["B"]);
+    expect(names(filterCandidates(pcMobile, { ...defaultFilter, basis: "pc", min: 500 }))).toEqual(["A"]);
+    expect(names(filterCandidates(pcMobile, { ...defaultFilter, basis: "mobile", min: 500 }))).toEqual(["B"]);
+  });
+
+  it("관련 없는 키워드는 기본으로 숨기고, 켜면 보인다", () => {
+    const mixed = [row("의자", 100), row("텀블러", 90, { fit: "부적합" }), row("모름", 80, { fit: "미확인" })];
+    expect(names(filterCandidates(mixed, defaultFilter))).toEqual(["의자", "모름"]);
+    expect(names(filterCandidates(mixed, { ...defaultFilter, showMisfit: true }))).toEqual(["의자", "텀블러", "모름"]);
   });
 });
