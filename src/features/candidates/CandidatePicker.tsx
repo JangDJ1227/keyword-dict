@@ -11,10 +11,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/shared/components/ui
 import { Input } from "@/shared/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/shared/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/components/ui/table";
-import { formatNumber } from "@/shared/lib";
+import { formatNumber, toTitleText } from "@/shared/lib";
 import type { Candidate, Comp } from "@/shared/types";
 
-import { type CandidateFilter, defaultFilter, filterCandidates, parseNumberInput } from "./filter-candidates";
+import {
+  BASIS_LABEL,
+  type CandidateFilter,
+  type VolumeBasis,
+  defaultFilter,
+  filterCandidates,
+  parseNumberInput,
+} from "./filter-candidates";
 import { useCandidates, useSaveSelection } from "./useCandidates";
 
 interface CategoryOption {
@@ -72,11 +79,14 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
   const [filter, setFilter] = useState<CandidateFilter>(defaultFilter);
   const [minText, setMinText] = useState("");
   const [maxText, setMaxText] = useState("");
+  const [titleEdit, setTitleEdit] = useState<string | null>(null); // null이면 고른 키워드로 자동 채움
   const save = useSaveSelection();
 
   const visible = filterCandidates(rows, filter);
   const pickedKeywords = rows.filter((r) => picked.has(r.keyword)).map((r) => r.keyword); // 합계 순
   const over = picked.size > target;
+  const title = titleEdit ?? toTitleText(pickedKeywords);
+  const basisLabel = BASIS_LABEL[filter.basis];
 
   const toggle = (keyword: string) =>
     setPicked((prev) => {
@@ -94,7 +104,7 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
 
   const submit = () =>
     save.mutate(
-      { name, keywords: pickedKeywords },
+      { name, keywords: pickedKeywords, title: titleEdit ?? undefined },
       {
         onSuccess: () => toast.success(`${name} ${pickedKeywords.length}개 저장됨`),
         onError: (err) => toast.error(err instanceof ApiError ? err.message : "저장하지 못했습니다."),
@@ -116,6 +126,14 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
                 {BRAND_LABEL[kind]} 포함
               </label>
             ))}
+            <label className="flex items-center gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-sm">
+              <input
+                type="checkbox"
+                checked={filter.showMisfit}
+                onChange={(e) => setFilter({ ...filter, showMisfit: e.target.checked })}
+              />
+              관련 없는 키워드 포함
+            </label>
             <span className="ml-auto text-sm text-muted-foreground tabular-nums" aria-live="polite">
               표시 {formatNumber(visible.length)}개 · 고른 개수{" "}
               <b className={over ? "text-warning" : "text-foreground"}>{picked.size}</b> / {target}
@@ -129,9 +147,20 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
               onChange={(e) => setFilter({ ...filter, query: e.target.value })}
             />
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-muted-foreground">합계 검색량</span>
+              <NativeSelect
+                aria-label="검색량 기준"
+                value={filter.basis}
+                onChange={(e) => setFilter({ ...filter, basis: e.target.value as VolumeBasis })}
+              >
+                {(Object.keys(BASIS_LABEL) as VolumeBasis[]).map((b) => (
+                  <NativeSelectOption key={b} value={b}>
+                    {BASIS_LABEL[b]}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <span className="text-muted-foreground">검색량</span>
               <Input
-                aria-label="합계 검색량 최소"
+                aria-label={`${basisLabel} 검색량 최소`}
                 inputMode="numeric"
                 placeholder="최소"
                 className="w-28 text-right tabular-nums"
@@ -143,7 +172,7 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
               />
               <span className="text-muted-foreground">~</span>
               <Input
-                aria-label="합계 검색량 최대"
+                aria-label={`${basisLabel} 검색량 최대`}
                 inputMode="numeric"
                 placeholder="최대"
                 className="w-28 text-right tabular-nums"
@@ -184,6 +213,7 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
                   <TableHead className="text-right">합계</TableHead>
                   <TableHead>경쟁</TableHead>
                   <TableHead>브랜드</TableHead>
+                  <TableHead>관련</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -211,13 +241,21 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
                         </Badge>
                       )}
                     </TableCell>
+                    <TableCell>
+                      {r.fit !== "적합" && (
+                        <Badge variant="outline" className="text-muted-foreground">
+                          {r.fit === "부적합" ? "관련 없음" : "확인 전"}
+                        </Badge>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           )}
           <p className="text-xs text-muted-foreground">
-            검색·숫자 필터는 보기만 줄여요. 숨겨진 키워드도 고른 상태는 그대로예요. 검색량 10 미만은 5로 계산해요.
+            검색·숫자 필터는 보기만 줄여요. 검색량 필터는 위에서 고른 기준(합계·PC·모바일)에 적용돼요. 숨겨진 키워드도
+            고른 상태는 그대로예요. 검색량 10 미만은 5로 계산해요.
           </p>
         </CardContent>
       </Card>
@@ -226,7 +264,12 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
           <CardTitle>바로 복사</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <CopyButtons keywords={pickedKeywords} />
+          <CopyButtons
+            keywords={pickedKeywords}
+            title={title}
+            onTitleChange={setTitleEdit}
+            onTitleReset={titleEdit === null ? undefined : () => setTitleEdit(null)}
+          />
           {over && (
             <p className="text-sm text-warning">
               정한 개수({target}개)보다 {picked.size - target}개 더 골랐어요.

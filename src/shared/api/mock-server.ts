@@ -92,6 +92,7 @@ function makeCandidates(cat: Category): { rows: Candidate[]; removedChild: numbe
       const h = hash(keyword);
       const pc = suf === "" ? 18_200 : (h % 60) * 90 + 5;
       const mobile = suf === "" ? 96_400 : (h % 97) * 410 + 5;
+      const fit = /500ml/i.test(keyword) ? "부적합" : "적합"; // 서버는 쇼핑 분류로 판별한다
       const brandHit = state.lists.brand.find((b) => norm(keyword).includes(norm(b.word)));
       const brand = brandHit
         ? brandHit.kind
@@ -105,12 +106,13 @@ function makeCandidates(cat: Category): { rows: Candidate[]; removedChild: numbe
         total: pc + mobile,
         comp: (["낮음", "중간", "높음"] as const)[h % 3],
         brand,
+        fit,
         selected: false,
       });
     }
   rows.sort((a, b) => b.total - a.total);
   rows
-    .filter((r) => r.brand === "")
+    .filter((r) => r.brand === "" && r.fit !== "부적합")
     .slice(0, cat.count)
     .forEach((r) => (r.selected = true));
   return { rows, removedChild };
@@ -124,7 +126,7 @@ export async function mockServer(body: Body): Promise<Env> {
   const name = String(body.name ?? "");
   switch (body.action) {
     case "status":
-      return { ok: true, data: { mock: true, hasKeys: false } };
+      return { ok: true, data: { mock: true, hasKeys: false, hasShopKeys: true } };
     case "categories":
       return { ok: true, data: state.categories };
     case "saveCategory": {
@@ -152,7 +154,7 @@ export async function mockServer(body: Body): Promise<Env> {
         cat.updatedAt = now();
         cat.status = "정상";
       }
-      return { ok: true, data: { count, removedChild, failed: [] } };
+      return { ok: true, data: { count, removedChild, unchecked: 0, shopKeys: true, failed: [] } };
     }
     case "candidates":
       return { ok: true, data: state.candidates[name] ?? [] };
@@ -161,7 +163,8 @@ export async function mockServer(body: Body): Promise<Env> {
       const rows = state.candidates[name] ?? [];
       rows.forEach((r) => (r.selected = keywords.includes(r.keyword)));
       const picked = rows.filter((r) => r.selected).map((r) => r.keyword);
-      const result = { name, title: picked.join(" "), tags: picked.join(","), count: picked.length, createdAt: now() };
+      const title = typeof body.title === "string" && body.title.trim() ? body.title.trim() : picked.join(" ");
+      const result = { name, title, tags: picked.join(","), count: picked.length, createdAt: now() };
       state.results = [...state.results.filter((r) => r.name !== name), result];
       return { ok: true, data: result };
     }

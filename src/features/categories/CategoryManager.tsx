@@ -19,6 +19,9 @@ const errorText = (err: unknown) => (err instanceof ApiError ? err.message : "�
 
 const reportFetch = (s: FetchSummary) => {
   toast.success(`후보 ${s.count.toLocaleString("ko-KR")}개를 가져왔어요. 어린이 대상 단어 ${s.removedChild}개 제외.`);
+  if (!s.shopKeys) toast.warning("네이버 검색(쇼핑) 키가 없어서 관련 없는 키워드를 거르지 못했어요.");
+  else if (s.unchecked > 0)
+    toast.info(`관련 여부를 아직 모르는 키워드 ${s.unchecked}개. 다시 가져오면 이어서 판별해요.`);
   s.failed.forEach((f) => toast.error(`${f.name}: ${f.reason}`));
 };
 

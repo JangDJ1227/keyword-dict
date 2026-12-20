@@ -5,10 +5,11 @@
 
 var SHEETS = {
   category: { name: '카테고리', headers: ['카테고리', '시작키워드', '개수', '추가제외어', '마지막갱신', '상태'] },
-  candidate: { name: '후보', headers: ['카테고리', '키워드', 'PC', '모바일', '합계', '경쟁', '브랜드', '선택', '가져온날'] },
+  candidate: { name: '후보', headers: ['카테고리', '키워드', 'PC', '모바일', '합계', '경쟁', '브랜드', '선택', '가져온날', '적합'] },
   result: { name: '결과', headers: ['카테고리', '상품명용', '태그용', '개수', '만든날'] },
   child: { name: '제외어', headers: ['단어'] },
   brand: { name: '브랜드', headers: ['단어', '종류'] },
+  dict: { name: '사전', headers: ['종류', '카테고리', '키워드', '값', '갱신일'] }, // 기준=카테고리의 쇼핑 분류, 판정=키워드별 적합 여부
 };
 
 var WRITE_ACTIONS = { saveCategory: 1, deleteCategory: 1, fetch: 1, saveSelection: 1, saveLists: 1 };
@@ -75,7 +76,7 @@ function runAction(body) {
 
 var ACTIONS = {
   status: function () {
-    return { mock: prop('MOCK') === '1', hasKeys: !!(prop('NAVER_API_KEY') && prop('NAVER_SECRET') && prop('NAVER_CUSTOMER_ID')) };
+    return { mock: prop('MOCK') === '1', hasKeys: !!(prop('NAVER_API_KEY') && prop('NAVER_SECRET') && prop('NAVER_CUSTOMER_ID')), hasShopKeys: shopEnabled() };
   },
   categories: function () {
     return readCategories();
@@ -112,7 +113,7 @@ var ACTIONS = {
     return readRows(SHEETS.candidate)
       .filter(function (r) { return r[0] === b.name; })
       .map(function (r) {
-        return { keyword: String(r[1]), pc: Number(r[2]), mobile: Number(r[3]), total: Number(r[4]), comp: String(r[5]), brand: String(r[6]), selected: r[7] === true };
+        return { keyword: String(r[1]), pc: Number(r[2]), mobile: Number(r[3]), total: Number(r[4]), comp: String(r[5]), brand: String(r[6]), fit: String(r[9] || '미확인'), selected: r[7] === true };
       });
   },
   saveSelection: function (b) {
@@ -125,7 +126,8 @@ var ACTIONS = {
       if (r[7]) picked.push(String(r[1]));
     });
     replaceRows(SHEETS.candidate, b.name, rows);
-    var result = { name: b.name, title: picked.join(' '), tags: picked.join(','), count: picked.length, createdAt: new Date().toISOString() };
+    var title = typeof b.title === 'string' && b.title.trim() ? b.title.trim() : picked.join(' ');
+    var result = { name: b.name, title: title, tags: picked.join(','), count: picked.length, createdAt: new Date().toISOString() };
     replaceRows(SHEETS.result, b.name, [[b.name, result.title, result.tags, result.count, new Date()]]);
     return result;
   },
@@ -151,7 +153,8 @@ function fetchCategories(name) {
   var targets = name === 'all' ? cats : cats.filter(function (c) { return c.name === name; });
   if (targets.length === 0) fail('INPUT', '카테고리를 찾지 못했습니다.');
   var lists = readLists();
-  var summary = { count: 0, removedChild: 0, failed: [] };
+  var summary = { count: 0, removedChild: 0, unchecked: 0, shopKeys: shopEnabled(), failed: [] };
+  var dict = readDict();
   targets.forEach(function (cat, i) {
     if (Date.now() - started > TIME_BUDGET_MS) {
       summary.failed.push({ name: cat.name, reason: '시간 초과, 다시 실행해 주세요' });
@@ -160,10 +163,13 @@ function fetchCategories(name) {
     if (i > 0) Utilities.sleep(1000); // 카테고리 사이 1초(속도 한도)
     try {
       var list = prop('MOCK') === '1' ? sampleKeywordList(cat.seeds) : naverKeywords(cat.seeds);
-      var built = buildCandidates(list, { child: lists.child, extraExclude: cat.extraExclude, brand: lists.brand, count: cat.count });
+      if (summary.shopKeys) lists = prepareReference(cat, dict, lists, started);
+      var built = buildCandidates(list, { child: lists.child, extraExclude: cat.extraExclude, brand: lists.brand, count: cat.count, fit: dict.fit[cat.name] || {} });
+      if (summary.shopKeys) judgeUnknown(cat, built.rows, dict, started);
+      summary.unchecked += built.rows.filter(function (r) { return r.brand === '' && r.fit === '미확인'; }).length;
       var now = new Date();
       replaceRows(SHEETS.candidate, cat.name, built.rows.map(function (r) {
-        return [cat.name, r.keyword, r.pc, r.mobile, r.total, r.comp, r.brand, r.selected, now];
+        return [cat.name, r.keyword, r.pc, r.mobile, r.total, r.comp, r.brand, r.selected, now, r.fit];
       }));
       cat.updatedAt = now.toISOString();
       cat.status = '정상';
@@ -175,7 +181,60 @@ function fetchCategories(name) {
     }
   });
   writeCategories(cats);
+  if (summary.shopKeys) saveDict(dict);
   return summary;
+}
+
+// ---- 사전(기준 카테고리·판정) ----
+
+function readDict() {
+  var dict = { ref: {}, fit: {} };
+  readRows(SHEETS.dict).forEach(function (r) {
+    if (r[0] === '기준') dict.ref[String(r[1])] = String(r[3]).split('|').filter(String);
+    else if (r[0] === '판정') (dict.fit[String(r[1])] = dict.fit[String(r[1])] || {})[String(r[2])] = String(r[3]);
+  });
+  return dict;
+}
+
+function saveDict(dict) {
+  var now = new Date();
+  var rows = [];
+  Object.keys(dict.ref).forEach(function (c) { rows.push(['기준', c, '', dict.ref[c].join('|'), now]); });
+  Object.keys(dict.fit).forEach(function (c) {
+    Object.keys(dict.fit[c]).forEach(function (k) { rows.push(['판정', c, k, dict.fit[c][k], now]); });
+  });
+  writeAll(SHEETS.dict, rows);
+}
+
+/** 카테고리의 기준(쇼핑 분류)이 없으면 시작 키워드 상위 100개 상품으로 정하고, 거기서 나온 브랜드를 브랜드 탭에 쌓는다. */
+function prepareReference(cat, dict, lists, started) {
+  if ((dict.ref[cat.name] || []).length) return lists;
+  var items = shopSearchMany([cat.seeds[0]], 100, started)[0];
+  if (!items) return lists; // 한도에 걸림: 다음에 다시 시도
+  dict.ref[cat.name] = pickReferencePaths(items);
+  var known = lists.brand.map(function (b) { return normWord(b.word); });
+  var fresh = extractBrands(items, cat.seeds).filter(function (w) { return known.indexOf(normWord(w)) < 0; });
+  if (fresh.length) {
+    var all = readRows(SHEETS.brand).concat(fresh.map(function (w) { return [w, '브랜드명']; }));
+    writeAll(SHEETS.brand, all);
+    lists.brand = lists.brand.concat(fresh.map(function (w) { return { word: w, kind: '브랜드명' }; }));
+  }
+  return lists;
+}
+
+/** 사전에 없는 키워드(검색량 순 SHOP_LIMIT개)만 쇼핑 검색으로 판별해 사전에 쌓고, 자동 체크를 다시 정한다. */
+function judgeUnknown(cat, rows, dict, started) {
+  var refs = dict.ref[cat.name] || [];
+  var todo = rows.filter(function (r) { return r.brand === '' && r.fit === '미확인'; }).slice(0, SHOP_LIMIT);
+  var found = shopSearchMany(todo.map(function (r) { return r.keyword; }), 10, started);
+  var book = (dict.fit[cat.name] = dict.fit[cat.name] || {});
+  todo.forEach(function (r, i) {
+    var verdict = judgeFit(found[i], refs);
+    if (verdict === '미확인') return;
+    r.fit = verdict;
+    book[r.keyword] = verdict;
+  });
+  applySelection(rows, cat.count);
 }
 
 // ---- 시트 읽기·쓰기 ----
@@ -188,6 +247,9 @@ function sheetOf(def) {
     sh.getRange(1, 1, 1, def.headers.length).setValues([def.headers]).setFontWeight('bold');
     sh.setFrozenRows(1);
     if (def === SHEETS.child) writeAll(def, DEFAULT_CHILD_WORDS.map(function (w) { return [w]; }));
+  } else if (sh.getRange(1, def.headers.length).getValue() === '') {
+    // 새 열이 생긴 뒤 처음 열 때 머리글을 채운다
+    sh.getRange(1, 1, 1, def.headers.length).setValues([def.headers]).setFontWeight('bold');
   }
   return sh;
 }

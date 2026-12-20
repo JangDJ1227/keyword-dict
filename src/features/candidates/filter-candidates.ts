@@ -1,18 +1,25 @@
 import type { BrandKind, Candidate, Comp } from "@/shared/types";
 
+export type VolumeBasis = "total" | "pc" | "mobile";
+export const BASIS_LABEL: Record<VolumeBasis, string> = { total: "합계", pc: "PC", mobile: "모바일" };
+
 export interface CandidateFilter {
   query: string;
+  basis: VolumeBasis; // 최소·최대를 어느 검색량에 적용할지
   min: number | null;
   max: number | null;
   comp: Comp; // "" = 전체
+  showMisfit: boolean; // 켜면 관련 없는 키워드(부적합)도 보인다
   include: Record<Exclude<BrandKind, "">, boolean>; // 켜면 그 브랜드 종류도 보인다
 }
 
 export const defaultFilter: CandidateFilter = {
   query: "",
+  basis: "total",
   min: null,
   max: null,
   comp: "",
+  showMisfit: false,
   include: { 브랜드명: false, 브랜드상품: false, 품번: false },
 };
 
@@ -24,8 +31,9 @@ export function filterCandidates(rows: Candidate[], f: CandidateFilter): Candida
   return rows.filter(
     (r) =>
       (q === "" || norm(r.keyword).includes(q)) &&
-      (f.min === null || r.total >= f.min) &&
-      (f.max === null || r.total <= f.max) &&
+      (f.min === null || r[f.basis] >= f.min) &&
+      (f.max === null || r[f.basis] <= f.max) &&
+      (f.showMisfit || r.fit !== "부적합") &&
       (f.comp === "" || r.comp === f.comp) &&
       (r.brand === "" || f.include[r.brand]),
   );

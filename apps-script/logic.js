@@ -77,18 +77,67 @@ function buildCandidates(keywordList, opts) {
       total: pc + mobile,
       comp: ['낮음', '중간', '높음'].indexOf(item.compIdx) >= 0 ? item.compIdx : '',
       brand: classifyBrand(keyword, opts.brand || []),
+      fit: (opts.fit || {})[keyword] || '미확인',
       selected: false,
     });
   });
   rows.sort(function (a, b) { return b.total - a.total; });
+  applySelection(rows, opts.count);
+  return { rows: rows, removedChild: removedChild };
+}
+
+/** 합계 순으로 정렬된 줄에서 브랜드가 아니고 부적합도 아닌 상위 count개를 체크한다. */
+function applySelection(rows, count) {
   var picked = 0;
   rows.forEach(function (r) {
-    if (r.brand === '' && picked < opts.count) {
-      r.selected = true;
-      picked++;
-    }
+    r.selected = r.brand === '' && r.fit !== '부적합' && picked < count;
+    if (r.selected) picked++;
   });
-  return { rows: rows, removedChild: removedChild };
+}
+
+// ---- 쇼핑 검색 결과로 관련 여부·브랜드 판별 ----
+var FIT_SHARE = 0.3; // 상위 상품 중 기준 카테고리 비율이 이만큼 이상이면 적합
+var REF_SHARE = 0.2; // 기준 카테고리로 삼을 최소 비율
+var NO_BRAND = ['기타', '해외브랜드', '브랜드없음', '자체제작', '자체브랜드', 'oem', 'odm', '상세설명참조', '상세페이지참조', '없음', '미정', 'n/a', '해외', '국산', '중국', '수입'];
+
+function categoryPath(item) {
+  return [item.category1, item.category2, item.category3, item.category4]
+    .filter(function (c) { return c; })
+    .join('>');
+}
+
+/** 시작 키워드 상위 상품에서 자주 나온 쇼핑 카테고리(최대 3개). 비율이 낮으면 1등만. */
+function pickReferencePaths(items) {
+  var count = {};
+  (items || []).forEach(function (it) {
+    var p = categoryPath(it);
+    if (p) count[p] = (count[p] || 0) + 1;
+  });
+  var paths = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; });
+  var big = paths.filter(function (p) { return count[p] / items.length >= REF_SHARE; }).slice(0, 3);
+  return big.length ? big : paths.slice(0, 1);
+}
+
+/** '적합' | '부적합' | '미확인'(근거가 없을 때). shortcut: 상위 상품이 적으면 한두 개로 갈린다, 필요하면 display를 늘린다. */
+function judgeFit(items, refPaths) {
+  if (!items || !items.length || !refPaths || !refPaths.length) return '미확인';
+  var hit = items.filter(function (it) { return refPaths.indexOf(categoryPath(it)) >= 0; }).length;
+  return hit / items.length >= FIT_SHARE ? '적합' : '부적합';
+}
+
+/** 상품의 브랜드·제조사 중 2번 이상 나온 이름. 자리표시 값과 시작 키워드 단어는 뺀다. */
+function extractBrands(items, seeds) {
+  var count = {};
+  var seedWords = (seeds || []).map(normWord);
+  (items || []).forEach(function (it) {
+    var name = String(it.brand || it.maker || '').trim();
+    var n = normWord(name);
+    if (name.length < 2 || /^\d+$/.test(name) || NO_BRAND.indexOf(n) >= 0 || seedWords.indexOf(n) >= 0) return;
+    count[name] = (count[name] || 0) + 1;
+  });
+  return Object.keys(count)
+    .filter(function (w) { return count[w] >= 2; })
+    .sort(function (a, b) { return count[b] - count[a]; });
 }
 
 /** 시작 키워드를 네이버 hintKeywords 값으로(공백 제거, 최대 5개). */
