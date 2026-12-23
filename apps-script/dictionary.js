@@ -1,6 +1,6 @@
 // 분류 사전 검증. 시트 메뉴 "분류 사전"에서 실행한다.
 // 검색광고 API(현재 검색량)와 쇼핑인사이트(같은 30일의 쇼핑 클릭)를 비교한다.
-// 스크립트 속성: NAVER_SEARCH_ID·NAVER_SEARCH_SECRET(개발자센터) 또는 API_HUB_ID·API_HUB_SECRET(있으면 먼저 씀), DICT_CUTOFF·DICT_CURSOR(코드가 기록).
+// 스크립트 속성: NAVER_SEARCH_ID·NAVER_SEARCH_SECRET(개발자센터) 또는 API_HUB_ID·API_HUB_SECRET(있으면 먼저 씀), DICT_PASS·DICT_CURSOR(코드가 기록).
 
 var HUB_URL = 'https://naverapihub.apigw.ntruss.com/shopping/v1/category/keywords';
 var DATALAB_URL = 'https://openapi.naver.com/v1/datalab/shopping/category/keywords';
@@ -22,7 +22,7 @@ function dictTrial() {
     var started = Date.now();
     var last = sheetOf(SHEETS.trial).getLastRow();
     if (last < 2) fail('INPUT', '시험.csv를 "시험" 탭으로 먼저 가져와 주세요');
-    var r = verifyBlock(SHEETS.trial, 2, last - 1, 0, started);
+    var r = verifyBlock(SHEETS.trial, 2, last - 1, started);
     return r.done + '개 조회' + (r.stopped ? ' 후 멈춤: ' + r.stopped : ' 완료. 정답 칸을 채운 뒤 채점하세요');
   });
 }
@@ -30,22 +30,21 @@ function dictTrial() {
 function dictCalibrate() {
   dictRun(function () {
     var samples = readRows(SHEETS.trial).map(function (r) {
-      return { score: r[7] === '' ? null : Number(r[7]), answer: String(r[11]).trim() };
+      return { score: r[7] === '' ? null : Number(r[7]), volume: Number(r[9]), answer: String(r[11]).trim() };
     });
     var ready = samples.length === 100 && samples.every(function (s) { return s.answer === '쇼핑형' || s.answer === '검색형'; });
     if (!ready) fail('INPUT', '시험 100개의 정답을 모두 "쇼핑형" 또는 "검색형"으로 채워 주세요');
-    var c = calibrate(samples);
+    var c = gradeTrial(samples);
     var props = PropertiesService.getScriptProperties();
-    if (c.pass) props.setProperty('DICT_CUTOFF', String(c.cutoff));
-    else props.deleteProperty('DICT_CUTOFF');
-    return c.total + '개 중 ' + c.correct + '개 일치: ' + (c.pass ? '통과. 전체 검증을 시작할 수 있어요' : '기준(' + CALIBRATE_PASS + '개) 미달. 전체 검증은 잠겨 있어요');
+    if (c.pass) props.setProperty('DICT_PASS', 'Y');
+    else props.deleteProperty('DICT_PASS');
+    return '100개 중 ' + c.decided + '개 판정, ' + c.correct + '개 일치: ' + (c.pass ? '통과. 전체 검증을 시작할 수 있어요' : '기준(' + TRIAL_MIN_DECIDED + '개 이상 판정, ' + TRIAL_MIN_RATE * 100 + '% 일치) 미달. 전체 검증은 잠겨 있어요');
   });
 }
 
 function dictVerify() {
   dictRun(function () {
-    var cutoff = Number(prop('DICT_CUTOFF'));
-    if (!(cutoff > 0)) fail('INPUT', '시험 채점을 먼저 통과해야 합니다');
+    if (prop('DICT_PASS') !== 'Y') fail('INPUT', '시험 채점을 먼저 통과해야 합니다');
     var started = Date.now();
     var last = sheetOf(SHEETS.classify).getLastRow();
     if (last < 2) fail('INPUT', '분류.csv를 "분류" 탭으로 먼저 가져와 주세요');
@@ -53,7 +52,7 @@ function dictVerify() {
     var done = 0;
     var stopped = '';
     while (row <= last && !stopped) {
-      var r = verifyBlock(SHEETS.classify, row, Math.min(DICT_BLOCK, last - row + 1), cutoff, started);
+      var r = verifyBlock(SHEETS.classify, row, Math.min(DICT_BLOCK, last - row + 1), started);
       done += r.done;
       stopped = r.stopped;
       if (stopped) break; // 남은 줄은 갱신일이 비어 있어 다음에 이 블록부터 다시 본다
@@ -77,7 +76,7 @@ function dictRun(work) {
 }
 
 /** 갱신일이 빈 줄만 판정해 F~K열에 쓴다. 중간에 멈춰도 끝난 줄은 저장한다. */
-function verifyBlock(def, firstRow, count, cutoff, started) {
+function verifyBlock(def, firstRow, count, started) {
   var sh = sheetOf(def);
   var values = sh.getRange(firstRow, 1, count, 11).getValues();
   var todo = [];
@@ -92,7 +91,7 @@ function verifyBlock(def, firstRow, count, cutoff, started) {
         out.stopped = '시간이 다 됐어요. 이어하기를 다시 눌러 주세요';
         break;
       }
-      out.done += verifyChunks(chunks.slice(i, i + DICT_PARALLEL), cutoff);
+      out.done += verifyChunks(chunks.slice(i, i + DICT_PARALLEL));
     }
   } catch (err) {
     out.stopped = err.message;
@@ -101,7 +100,7 @@ function verifyBlock(def, firstRow, count, cutoff, started) {
   return out;
 }
 
-function verifyChunks(chunks, cutoff) {
+function verifyChunks(chunks) {
   var volumes = dictFetch(chunks.map(function (c) { return adRequest(chunkKeywords(c)); }), '검색광고');
   var end = new Date(Date.now() - 86400000);
   var start = new Date(end.getTime() - 29 * 86400000);
@@ -120,7 +119,7 @@ function verifyChunks(chunks, cutoff) {
       var score = ok ? shoppingScore(r.keyword, ref, clk, vol) : null;
       // 근거가 없으면 불사자 값을 덮지 않는다
       if (score !== null) {
-        r.cells[5] = classifyType(score, cutoff);
+        r.cells[5] = classifyType(score, vol[k]);
         r.cells[6] = '네이버';
         r.cells[7] = score;
       }

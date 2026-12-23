@@ -31,19 +31,17 @@ describe("분류 판정", () => {
     expect(c.shoppingScore("상품", "기준", {}, volumes)).toBeNull();
   });
 
-  it("경계 근처와 근거 없음은 미확인", () => {
-    expect(["1", "0.1", "0.5"].map((s) => c.classifyType(Number(s), 0.5))).toEqual(["쇼핑형", "검색형", "미확인"]);
-    expect(c.classifyType(null, 0.5)).toBe("미확인");
+  it("확실한 것만 판정하고 중간 점수·적은 검색량의 0은 미확인", () => {
+    const got = [[0.27, 20], [0.26, 5000], [0.031, 5000], [0.03, 500], [0, 499], [null, 5000]].map(([s, v]) => c.classifyType(s, v));
+    expect(got).toEqual(["쇼핑형", "미확인", "미확인", "검색형", "미확인", "미확인"]);
   });
 
-  it("뒤 50개로 채점해 45개 이상이면 통과", () => {
-    const make = (wrong) =>
-      Array.from({ length: 100 }, (_, i) => {
-        const shop = i % 2 === 0;
-        return { score: shop ? 1 : 0.05, answer: shop !== (i >= 50 && i < 50 + wrong) ? "쇼핑형" : "검색형" };
-      });
-    expect(c.calibrate(make(5))).toMatchObject({ correct: 45, pass: true });
-    expect(c.calibrate(make(6))).toMatchObject({ correct: 44, pass: false });
+  it("60개 이상 판정하고 90% 이상 맞아야 통과", () => {
+    const make = (decided, wrong) =>
+      Array.from({ length: 100 }, (_, i) => ({ score: i < decided ? 1 : 0.1, volume: 1000, answer: i < wrong ? "검색형" : "쇼핑형" }));
+    expect(c.gradeTrial(make(60, 6))).toMatchObject({ decided: 60, correct: 54, pass: true });
+    expect(c.gradeTrial(make(60, 7)).pass).toBe(false);
+    expect(c.gradeTrial(make(59, 0)).pass).toBe(false);
   });
 });
 
@@ -75,7 +73,7 @@ describe("시트 검증", () => {
 
   it("판정을 쓰고 눈검수·이미 끝난 줄은 건드리지 않는다", () => {
     const { ctx, saved, calls } = setup([row("사과"), row("뜻", "쇼핑형"), row("손댄것", "검색형", "눈검수"), row("끝난것", "쇼핑형", "네이버", "어제")]);
-    const r = ctx.verifyBlock(ctx.SHEETS.classify, 2, 4, 0.5, Date.now());
+    const r = ctx.verifyBlock(ctx.SHEETS.classify, 2, 4, Date.now());
     expect(r).toMatchObject({ done: 2, stopped: "" });
     expect(calls).toHaveLength(2);
     expect(saved[0].col).toBe(6);
@@ -89,7 +87,7 @@ describe("시트 검증", () => {
 
   it("한도(429)에 걸리면 멈추고 줄을 남겨 둔다", () => {
     const { ctx, saved } = setup([row("사과")], 429);
-    const r = ctx.verifyBlock(ctx.SHEETS.classify, 2, 1, 0.5, Date.now());
+    const r = ctx.verifyBlock(ctx.SHEETS.classify, 2, 1, Date.now());
     expect(r.done).toBe(0);
     expect(r.stopped).toContain("한도");
     expect(saved[0].v[0][5]).toBe("");
