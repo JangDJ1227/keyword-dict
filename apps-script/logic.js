@@ -169,3 +169,103 @@ function checkIdTokenClaims(claims, clientId, allowedEmails, nowSec) {
   if (!email || allowed.indexOf(email) < 0) return ['DENIED', '허용되지 않은 계정입니다.'];
   return null;
 }
+
+// ---- 분류 사전: 네이버 쇼핑 클릭 ÷ 검색량으로 쇼핑형·검색형 판정 ----
+// ref는 점수의 기준(=1)이 되는 일반 쇼핑 키워드. 코드가 틀리면 기준 클릭이 0이라 판정하지 않는다.
+var INSIGHT_CATEGORIES = {
+  '패션의류': { code: '50000000', ref: '원피스' },
+  '패션잡화': { code: '50000001', ref: '운동화' },
+  '화장품/미용': { code: '50000002', ref: '클렌징오일' },
+  '디지털/가전': { code: '50000003', ref: '모니터' },
+  '가구/인테리어': { code: '50000004', ref: '식탁의자' },
+  '출산/육아': { code: '50000005', ref: '카시트' },
+  '식품': { code: '50000006', ref: '반찬' },
+  '스포츠/레저': { code: '50000007', ref: '캠핑의자' },
+  '생활/건강': { code: '50000008', ref: '섬유유연제' },
+  '여가/생활편의': { code: '50000009', ref: '근조화환' },
+};
+var AMBIGUOUS = 1.25; // 경계값의 ±25% 안은 억지로 나누지 않는다
+var MIN_VOLUME = 11; // PC·모바일이 모두 "< 10"(합 10)이면 나눗셈이 무의미하다
+var CALIBRATE_PASS = 45; // 채점용 50개 중 통과 기준
+
+/** 같은 대분류끼리 4개씩 묶는다(호출당 5칸 중 1칸은 기준 키워드). rows: [{keyword, category}] */
+function chunkByCategory(rows) {
+  var open = {};
+  var out = [];
+  rows.forEach(function (r) {
+    if (!INSIGHT_CATEGORIES[r.category]) return;
+    if (!open[r.category] || open[r.category].rows.length === 4) {
+      open[r.category] = { category: r.category, rows: [] };
+      out.push(open[r.category]);
+    }
+    open[r.category].rows.push(r);
+  });
+  return out;
+}
+
+/** 묶음의 검색어 목록(기준 먼저, 중복 제거). */
+function chunkKeywords(chunk) {
+  var ref = INSIGHT_CATEGORIES[chunk.category].ref;
+  return [ref].concat(chunk.rows.map(function (r) { return r.keyword; }).filter(function (k) { return normWord(k) !== normWord(ref); }));
+}
+
+function insightBody(chunk, startDate, endDate) {
+  return {
+    startDate: startDate,
+    endDate: endDate,
+    timeUnit: 'date',
+    category: INSIGHT_CATEGORIES[chunk.category].code,
+    keyword: chunkKeywords(chunk).map(function (k) { return { name: k, param: [k] }; }),
+  };
+}
+
+/** 쇼핑인사이트 응답 → {키워드: 기간 전체 클릭 합}. 클릭이 없는 날은 응답에서 빠진다. */
+function sumClicks(response) {
+  var out = {};
+  ((response && response.results) || []).forEach(function (r) {
+    out[normWord(r.title)] = (r.data || []).reduce(function (s, d) { return s + Number(d.ratio || 0); }, 0);
+  });
+  return out;
+}
+
+/** 검색광고 keywordList → {키워드: PC+모바일 검색량}. */
+function sumVolumes(keywordList) {
+  var out = {};
+  (keywordList || []).forEach(function (k) {
+    out[normWord(k.relKeyword)] = parseVolume(k.monthlyPcQcCnt) + parseVolume(k.monthlyMobileQcCnt);
+  });
+  return out;
+}
+
+/** 기준 키워드를 1로 본 "검색당 쇼핑 클릭". 근거가 모자라면 null. */
+function shoppingScore(keyword, ref, clicks, volumes) {
+  var k = normWord(keyword);
+  var r = normWord(ref);
+  if (!(clicks[r] > 0) || !(volumes[r] >= MIN_VOLUME) || !(volumes[k] >= MIN_VOLUME)) return null;
+  return (clicks[k] || 0) / volumes[k] / (clicks[r] / volumes[r]);
+}
+
+/** '쇼핑형' | '검색형' | '미확인' */
+function classifyType(score, cutoff) {
+  if (score === null || !(cutoff > 0)) return '미확인';
+  if (score >= cutoff * AMBIGUOUS) return '쇼핑형';
+  return score <= cutoff / AMBIGUOUS ? '검색형' : '미확인';
+}
+
+/** 앞 50개로 경계값을 정하고 뒤 50개로 채점한다. samples: [{score, answer}] 100개 */
+function calibrate(samples) {
+  var train = samples.slice(0, 50);
+  var test = samples.slice(50);
+  function hits(list, cutoff) {
+    return list.filter(function (s) { return classifyType(s.score, cutoff) === s.answer; }).length;
+  }
+  var scores = train.map(function (s) { return s.score; }).filter(function (s) { return s > 0; }).sort(function (a, b) { return a - b; });
+  var best = { cutoff: 0, hits: -1 };
+  for (var i = 0; i + 1 < scores.length; i++) {
+    var cutoff = Math.sqrt(scores[i] * scores[i + 1]);
+    var h = hits(train, cutoff);
+    if (h > best.hits) best = { cutoff: cutoff, hits: h };
+  }
+  var correct = hits(test, best.cutoff);
+  return { cutoff: best.cutoff, correct: correct, total: test.length, pass: test.length === 50 && correct >= CALIBRATE_PASS };
+}
