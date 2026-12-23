@@ -37,9 +37,9 @@ pnpm tsc && pnpm lint && pnpm format:check && pnpm test && pnpm build
 ### 1. 구글 시트 + Apps Script
 1. 구글 시트를 새로 만든다(이름 예: 키워드 사전).
 2. 메뉴 **확장 프로그램 → Apps Script**를 연다.
-3. `apps-script/` 의 `Code.js`, `logic.js`, `naver.js` 내용을 같은 이름의 스크립트 파일로 붙여 넣는다. **프로젝트 설정 → "appsscript.json 표시"**를 켜고 `appsscript.json`도 붙여 넣는다.
+3. `apps-script/` 의 `Code.js`, `logic.js`, `naver.js`, `shopping.js`, `dictionary.js` 내용을 같은 이름의 스크립트 파일로 붙여 넣는다. **프로젝트 설정 → "appsscript.json 표시"**를 켜고 `appsscript.json`도 붙여 넣는다.
    - clasp를 쓰면: `npm i -g @google/clasp` → `clasp login` → `apps-script/.clasp.json`을 `.clasp.json.example`처럼 만들고(scriptId는 프로젝트 설정에 있음) `clasp push`.
-4. 편집기에서 함수 `setup`을 한 번 실행한다 → 권한 승인 → 시트에 탭 5개가 생긴다.
+4. 편집기에서 함수 `setup`을 한 번 실행한다 → 권한 승인 → 시트에 탭이 생긴다.
 5. **프로젝트 설정 → 스크립트 속성**에 넣는다(값은 직접 입력, 어디에도 적지 않기):
    | 속성 | 값 | 언제 |
    |---|---|---|
@@ -60,3 +60,13 @@ pnpm tsc && pnpm lint && pnpm format:check && pnpm test && pnpm build
 ### 3. 네이버 키를 넣은 뒤
 - 스크립트 속성에 키 3개를 넣고 `MOCK`을 지운다. 화면의 노란 안내가 사라지면 연결된 것이다.
 - 속도 한도: 카테고리 사이 1초, 429·5xx면 2·4·8초 쉬고 최대 3번 다시. 그래도 실패하면 그 카테고리만 실패로 남긴다.
+
+### 4. 분류 사전 (쇼핑형·검색형)
+판정은 코드가 한다: `쇼핑인사이트 클릭 ÷ 검색광고 검색량`을 대분류별 기준 키워드와 비교(`logic.js`, `dictionary.js`).
+1. `python tools/build-dictionary.py <불사자 엑셀 폴더> <출력 폴더>` → `분류사전.sqlite`(전체), `분류.csv`(검증 대상), `시험.csv`(100개). 불사자 자료는 재배포 금지이므로 저장소에 넣지 않는다.
+2. 시트에서 **파일 → 가져오기 → 새 시트 삽입**으로 두 CSV를 넣는다. **"텍스트를 숫자, 날짜, 수식으로 변환"은 끈다.** 탭 이름은 `분류`, `시험`.
+3. 쇼핑인사이트 키: 개발자센터 키(`NAVER_SEARCH_ID`, `NAVER_SEARCH_SECRET`)를 쓴다. NAVER API HUB 키를 `API_HUB_ID`, `API_HUB_SECRET`에 넣으면 그쪽을 먼저 쓴다. 편집기에서 `dictPing`을 실행하면 접속을 확인한다. `NAVER_API_KEY` 등 검색광고 키 3개도 필요하다.
+4. 시트를 새로 고치면 생기는 메뉴 **분류 사전**에서 `1. 시험 100개 조회` → `시험` 탭의 정답을 `쇼핑형`/`검색형`으로 채움 → `2. 시험 채점`(60개 이상 판정하고 그중 90% 이상 맞으면 통과) → `3. 전체 검증 이어하기`.
+   - 점수 0.27 이상만 쇼핑형, 나머지는 미확인. 점수·검색량은 저장하므로 검색형 규칙은 나중에 정한다.
+   - 매일 자동으로 돌리려면 Apps Script 왼쪽 **트리거**에서 `dictVerify`를 시간 기반(일 단위)으로 추가한다.
+   - 3번은 한 번에 5분 안쪽으로 돌고 멈춘 곳부터 이어진다. 손으로 고친 줄은 근거를 `눈검수`로 두면 덮지 않는다.

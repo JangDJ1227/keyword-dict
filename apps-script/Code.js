@@ -10,6 +10,9 @@ var SHEETS = {
   child: { name: '제외어', headers: ['단어'] },
   brand: { name: '브랜드', headers: ['단어', '종류'] },
   dict: { name: '사전', headers: ['종류', '카테고리', '키워드', '값', '갱신일'] }, // 기준=카테고리의 쇼핑 분류, 판정=키워드별 적합 여부
+  // 분류·시험은 tools/build-dictionary.py가 만든 CSV를 가져온 탭. 서버는 F~K(유형~갱신일)만 고친다.
+  classify: { name: '분류', headers: ['키워드', '대분류', '카테고리', '브랜드', '불사자라벨', '유형', '근거', '점수', '카테고리상태', '검색량', '갱신일'] },
+  trial: { name: '시험', headers: ['키워드', '대분류', '카테고리', '브랜드', '불사자라벨', '유형', '근거', '점수', '카테고리상태', '검색량', '갱신일', '정답', '확인주소'] },
 };
 
 var WRITE_ACTIONS = { saveCategory: 1, deleteCategory: 1, fetch: 1, saveSelection: 1, saveLists: 1 };
@@ -312,7 +315,7 @@ function readLists() {
   };
 }
 
-/** 시트 메뉴에서 한 번 실행하면 탭 5개를 만든다(없어도 첫 요청 때 자동으로 생김). */
+/** 시트 메뉴에서 한 번 실행하면 탭을 만든다(없어도 첫 요청 때 자동으로 생김). */
 function setup() {
   Object.keys(SHEETS).forEach(function (k) { sheetOf(SHEETS[k]); });
 }

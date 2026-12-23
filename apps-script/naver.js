@@ -3,21 +3,26 @@
 var NAVER_BASE = 'https://api.searchad.naver.com';
 var MAX_RETRY = 3; // 429·5xx일 때 2·4·8초 쉬고 다시
 
-function naverKeywords(seeds) {
+/** 서명한 요청 하나. 서명에 시각이 들어가므로 보내기 직전에 만든다. */
+function adRequest(seeds) {
   var apiKey = prop('NAVER_API_KEY');
   var secret = prop('NAVER_SECRET');
   var customerId = prop('NAVER_CUSTOMER_ID');
   if (!apiKey || !secret || !customerId) fail('NO_KEYS', '네이버 API 키가 설정되지 않았습니다');
   var uri = '/keywordstool';
-  var url = NAVER_BASE + uri + '?hintKeywords=' + toHintKeywords(seeds) + '&showDetail=1';
+  var ts = String(Date.now());
+  var signature = Utilities.base64Encode(Utilities.computeHmacSha256Signature(ts + '.GET.' + uri, secret));
+  return {
+    url: NAVER_BASE + uri + '?hintKeywords=' + toHintKeywords(seeds) + '&showDetail=1',
+    method: 'get',
+    muteHttpExceptions: true,
+    headers: { 'X-Timestamp': ts, 'X-API-KEY': apiKey, 'X-Customer': customerId, 'X-Signature': signature },
+  };
+}
+
+function naverKeywords(seeds) {
   for (var attempt = 0; ; attempt++) {
-    var ts = String(Date.now());
-    var signature = Utilities.base64Encode(Utilities.computeHmacSha256Signature(ts + '.GET.' + uri, secret));
-    var res = UrlFetchApp.fetch(url, {
-      method: 'get',
-      muteHttpExceptions: true,
-      headers: { 'X-Timestamp': ts, 'X-API-KEY': apiKey, 'X-Customer': customerId, 'X-Signature': signature },
-    });
+    var res = UrlFetchApp.fetchAll([adRequest(seeds)])[0];
     var code = res.getResponseCode();
     if (code === 200) return JSON.parse(res.getContentText()).keywordList || [];
     if ((code === 429 || code >= 500) && attempt < MAX_RETRY) {
