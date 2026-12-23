@@ -160,3 +160,21 @@ function dictFetch(requests, label) {
   Utilities.sleep(DICT_PAUSE_MS);
   return out;
 }
+
+/** 편집기에서 실행하는 접속 확인. 대분류 10개의 기준 키워드로 두 API를 부르고 로그에만 남긴다(시트는 안 고침). */
+function dictPing() {
+  var end = Utilities.formatDate(new Date(Date.now() - 86400000), 'Asia/Seoul', 'yyyy-MM-dd');
+  var start = Utilities.formatDate(new Date(Date.now() - 30 * 86400000), 'Asia/Seoul', 'yyyy-MM-dd');
+  Object.keys(INSIGHT_CATEGORIES).forEach(function (name) {
+    var chunk = { category: name, rows: [{ keyword: '리플' }] };
+    var ref = INSIGHT_CATEGORIES[name].ref;
+    [['검색광고', adRequest([ref])], ['쇼핑인사이트', insightRequest(insightBody(chunk, start, end))]].forEach(function (x) {
+      var res = UrlFetchApp.fetchAll([x[1]])[0];
+      var code = res.getResponseCode();
+      var body = code === 200 ? JSON.parse(res.getContentText()) : null;
+      var got = !body ? res.getContentText().slice(0, 200) : body.keywordList ? ref + ' 검색량 ' + sumVolumes(body.keywordList)[normWord(ref)] : JSON.stringify(sumClicks(body));
+      console.log(name + ' | ' + x[0] + ' ' + code + ' | ' + got);
+    });
+    Utilities.sleep(DICT_PAUSE_MS);
+  });
+}
