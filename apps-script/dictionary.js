@@ -1,8 +1,9 @@
 // 분류 사전 검증. 시트 메뉴 "분류 사전"에서 실행한다.
 // 검색광고 API(현재 검색량)와 쇼핑인사이트(같은 30일의 쇼핑 클릭)를 비교한다.
-// 스크립트 속성: API_HUB_ID·API_HUB_SECRET(직접 입력), DICT_CUTOFF·DICT_CURSOR(코드가 기록).
+// 스크립트 속성: NAVER_SEARCH_ID·NAVER_SEARCH_SECRET(개발자센터) 또는 API_HUB_ID·API_HUB_SECRET(있으면 먼저 씀), DICT_CUTOFF·DICT_CURSOR(코드가 기록).
 
-var INSIGHT_URL = 'https://naverapihub.apigw.ntruss.com/shopping/v1/category/keywords';
+var HUB_URL = 'https://naverapihub.apigw.ntruss.com/shopping/v1/category/keywords';
+var DATALAB_URL = 'https://openapi.naver.com/v1/datalab/shopping/category/keywords';
 var DICT_PARALLEL = 5; // 한 번에 보내는 요청 수
 var DICT_PAUSE_MS = 700; // 묶음 사이 대기(초당 8회 이하)
 var DICT_BLOCK = 500; // 이만큼 처리할 때마다 시트에 저장한다
@@ -133,16 +134,17 @@ function verifyChunks(chunks, cutoff) {
 }
 
 function insightRequest(body) {
-  var id = prop('API_HUB_ID');
-  var secret = prop('API_HUB_SECRET');
-  if (!id || !secret) fail('NO_KEYS', '스크립트 속성에 API_HUB_ID·API_HUB_SECRET을 넣어 주세요');
+  var hub = !!(prop('API_HUB_ID') && prop('API_HUB_SECRET'));
+  var id = prop(hub ? 'API_HUB_ID' : 'NAVER_SEARCH_ID');
+  var secret = prop(hub ? 'API_HUB_SECRET' : 'NAVER_SEARCH_SECRET');
+  if (!id || !secret) fail('NO_KEYS', '스크립트 속성에 NAVER_SEARCH_ID·NAVER_SEARCH_SECRET을 넣어 주세요');
   return {
-    url: INSIGHT_URL,
+    url: hub ? HUB_URL : DATALAB_URL,
     method: 'post',
     contentType: 'application/json',
     payload: JSON.stringify(body),
     muteHttpExceptions: true,
-    headers: { 'X-NCP-APIGW-API-KEY-ID': id, 'X-NCP-APIGW-API-KEY': secret },
+    headers: hub ? { 'X-NCP-APIGW-API-KEY-ID': id, 'X-NCP-APIGW-API-KEY': secret } : { 'X-Naver-Client-Id': id, 'X-Naver-Client-Secret': secret },
   };
 }
 

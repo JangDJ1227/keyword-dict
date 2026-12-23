@@ -95,3 +95,16 @@ describe("시트 검증", () => {
     expect(saved[0].v[0][5]).toBe("");
   });
 });
+
+it("API HUB 키가 없으면 개발자센터 주소와 키를 쓴다", () => {
+  const ask = (props) => {
+    const ctx = load({ PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] }) } });
+    return ctx.insightRequest({});
+  };
+  const old = ask({ NAVER_SEARCH_ID: "a", NAVER_SEARCH_SECRET: "b" });
+  expect(old.url).toContain("openapi.naver.com");
+  expect(old.headers["X-Naver-Client-Id"]).toBe("a");
+  const hub = ask({ NAVER_SEARCH_ID: "a", NAVER_SEARCH_SECRET: "b", API_HUB_ID: "c", API_HUB_SECRET: "d" });
+  expect(hub.url).toContain("naverapihub");
+  expect(hub.headers["X-NCP-APIGW-API-KEY"]).toBe("d");
+});
