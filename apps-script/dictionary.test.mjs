@@ -31,14 +31,13 @@ describe("분류 판정", () => {
     expect(c.shoppingScore("상품", "기준", {}, volumes)).toBeNull();
   });
 
-  it("확실한 것만 판정하고 중간 점수·적은 검색량의 0은 미확인", () => {
-    const got = [[0.27, 20], [0.26, 5000], [0.031, 5000], [0.03, 500], [0, 499], [null, 5000]].map(([s, v]) => c.classifyType(s, v));
-    expect(got).toEqual(["쇼핑형", "미확인", "미확인", "검색형", "미확인", "미확인"]);
+  it("점수가 충분한 것만 쇼핑형, 나머지는 미확인", () => {
+    expect([0.27, 0.26, 0, null].map((s) => c.classifyType(s))).toEqual(["쇼핑형", "미확인", "미확인", "미확인"]);
   });
 
   it("60개 이상 판정하고 90% 이상 맞아야 통과", () => {
     const make = (decided, wrong) =>
-      Array.from({ length: 100 }, (_, i) => ({ score: i < decided ? 1 : 0.1, volume: 1000, answer: i < wrong ? "검색형" : "쇼핑형" }));
+      Array.from({ length: 100 }, (_, i) => ({ score: i < decided ? 1 : 0.1, answer: i < wrong ? "검색형" : "쇼핑형" }));
     expect(c.gradeTrial(make(60, 6))).toMatchObject({ decided: 60, correct: 54, pass: true });
     expect(c.gradeTrial(make(60, 7)).pass).toBe(false);
     expect(c.gradeTrial(make(59, 0)).pass).toBe(false);
@@ -79,7 +78,7 @@ describe("시트 검증", () => {
     expect(saved[0].col).toBe(6);
     expect(Array.from(saved[0].v, (v) => v.slice(0, 4))).toEqual([
       ["쇼핑형", "네이버", 1, "대분류 확인"],
-      ["검색형", "네이버", 0, "클릭없음"],
+      ["미확인", "네이버", 0, "클릭없음"],
       ["검색형", "눈검수", "", "미검증"],
       ["쇼핑형", "네이버", "", "미검증"],
     ]);

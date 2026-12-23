@@ -30,7 +30,7 @@ function dictTrial() {
 function dictCalibrate() {
   dictRun(function () {
     var samples = readRows(SHEETS.trial).map(function (r) {
-      return { score: r[7] === '' ? null : Number(r[7]), volume: Number(r[9]), answer: String(r[11]).trim() };
+      return { score: r[7] === '' ? null : Number(r[7]), answer: String(r[11]).trim() };
     });
     var ready = samples.length === 100 && samples.every(function (s) { return s.answer === '쇼핑형' || s.answer === '검색형'; });
     if (!ready) fail('INPUT', '시험 100개의 정답을 모두 "쇼핑형" 또는 "검색형"으로 채워 주세요');
@@ -117,11 +117,11 @@ function verifyChunks(chunks) {
     c.rows.forEach(function (r) {
       var k = normWord(r.keyword);
       var score = ok ? shoppingScore(r.keyword, ref, clk, vol) : null;
-      // 근거가 없으면 불사자 값을 덮지 않는다
-      if (score !== null) {
-        r.cells[5] = classifyType(score, vol[k]);
+      // 조회에 실패한 줄은 불사자 값을 덮지 않는다
+      if (ok) {
+        r.cells[5] = classifyType(score);
         r.cells[6] = '네이버';
-        r.cells[7] = score;
+        r.cells[7] = score === null ? '' : score;
       }
       r.cells[8] = !ok ? '조회실패' : clk[k] > 0 ? '대분류 확인' : '클릭없음';
       if (vol[k] !== undefined) r.cells[9] = vol[k];

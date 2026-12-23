@@ -184,10 +184,7 @@ var INSIGHT_CATEGORIES = {
   '생활/건강': { code: '50000008', ref: '섬유유연제' },
   '여가/생활편의': { code: '50000009', ref: '근조화환' },
 };
-// 2026-12-23 1차 시험 100개로 정한 값. 그 사이 점수는 두 유형이 섞여 판정하지 않는다.
-var SHOPPING_MIN = 0.27;
-var SEARCH_MAX = 0.03;
-var SEARCH_MIN_VOLUME = 500; // 검색량이 이보다 적으면 클릭 0이 우연일 수 있다
+var SHOPPING_MIN = 0.27; // 2026-12-23 1차 시험 100개로 정한 값
 var MIN_VOLUME = 11; // PC·모바일이 모두 "< 10"(합 10)이면 나눗셈이 무의미하다
 var TRIAL_MIN_DECIDED = 60; // 시험 100개 중 판정해야 하는 최소 개수
 var TRIAL_MIN_RATE = 0.9; // 판정한 것 중 일치 비율
@@ -249,16 +246,14 @@ function shoppingScore(keyword, ref, clicks, volumes) {
   return (clicks[k] || 0) / volumes[k] / (clicks[r] / volumes[r]);
 }
 
-/** '쇼핑형' | '검색형' | '미확인'. 확실한 쪽만 판정한다. */
-function classifyType(score, volume) {
-  if (score === null) return '미확인';
-  if (score >= SHOPPING_MIN) return '쇼핑형';
-  return score <= SEARCH_MAX && volume >= SEARCH_MIN_VOLUME ? '검색형' : '미확인';
+/** '쇼핑형' | '미확인'. 클릭이 적다고 검색형으로 보지 않는다(2차 시험에서 13개 중 9개만 맞음). */
+function classifyType(score) {
+  return score !== null && score >= SHOPPING_MIN ? '쇼핑형' : '미확인';
 }
 
-/** 시험 채점. 판정한 것 중 맞은 비율을 본다. samples: [{score, volume, answer}] 100개 */
+/** 시험 채점. 판정한 것 중 맞은 비율을 본다. samples: [{score, answer}] 100개 */
 function gradeTrial(samples) {
-  var decided = samples.map(function (s) { return { type: classifyType(s.score, s.volume), answer: s.answer }; }).filter(function (s) { return s.type !== '미확인'; });
+  var decided = samples.map(function (s) { return { type: classifyType(s.score), answer: s.answer }; }).filter(function (s) { return s.type !== '미확인'; });
   var correct = decided.filter(function (s) { return s.type === s.answer; }).length;
   return { decided: decided.length, correct: correct, pass: samples.length === 100 && decided.length >= TRIAL_MIN_DECIDED && correct >= decided.length * TRIAL_MIN_RATE };
 }
