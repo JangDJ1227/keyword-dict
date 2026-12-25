@@ -12,6 +12,8 @@ const row = (keyword: string, total: number, extra: Partial<Candidate> = {}): Ca
   comp: "중간",
   brand: "",
   fit: "적합",
+  path: "",
+  type: "",
   selected: false,
   ...extra,
 });
@@ -40,7 +42,10 @@ describe("filterCandidates", () => {
   });
 
   it("브랜드 종류를 켜면 그 종류만 보인다", () => {
-    const f = { ...defaultFilter, include: { 브랜드명: false, 브랜드상품: false, 품번: true } };
+    const f = {
+      ...defaultFilter,
+      include: { ...defaultFilter.include, 브랜드명: false, 브랜드상품: false, 품번: true },
+    };
     expect(names(filterCandidates(rows, f))).toContain("의자 NB530");
     expect(names(filterCandidates(rows, f))).not.toContain("헬리녹스체어원");
   });

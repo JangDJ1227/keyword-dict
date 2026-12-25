@@ -40,7 +40,7 @@ function hasModelCode(keyword) {
   return false;
 }
 
-/** '' | '브랜드상품' | '브랜드명' | '품번'. 목록 일치(상품 먼저)가 품번 규칙보다 앞선다. */
+/** '' | '브랜드상품' | '브랜드명' | '품번'(사전 표시인 '브랜드의심'은 buildCandidates가 붙인다). 목록 일치(상품 먼저)가 품번 규칙보다 앞선다. */
 function classifyBrand(keyword, brandList) {
   var kinds = ['브랜드상품', '브랜드명'];
   for (var i = 0; i < kinds.length; i++) {
@@ -53,10 +53,13 @@ function classifyBrand(keyword, brandList) {
 /**
  * 네이버 keywordList → 후보 줄.
  * 어린이 단어·추가 제외어가 든 키워드는 빼고, 브랜드 종류를 붙이고, 합계 순으로 정렬한 뒤
- * 브랜드가 아닌 것 중 상위 count개를 자동 체크한다.
+ * 분류 사전(dict)으로 쇼핑 분류·유형·관련 여부를 채워, 적합하고 브랜드가 아닌 상위 count개를 자동 체크한다.
  */
 function buildCandidates(keywordList, opts) {
   var exclude = (opts.child || []).concat(opts.extraExclude || []);
+  var dict = opts.dict || {};
+  var seeds = opts.seeds || [];
+  var paths = seedPaths(seeds, dict);
   var seen = {};
   var rows = [];
   var removedChild = 0;
@@ -70,74 +73,64 @@ function buildCandidates(keywordList, opts) {
     }
     var pc = parseVolume(item.monthlyPcQcCnt);
     var mobile = parseVolume(item.monthlyMobileQcCnt);
+    var entry = dict[normWord(keyword)];
     rows.push({
       keyword: keyword,
       pc: pc,
       mobile: mobile,
       total: pc + mobile,
       comp: ['낮음', '중간', '높음'].indexOf(item.compIdx) >= 0 ? item.compIdx : '',
-      brand: classifyBrand(keyword, opts.brand || []),
-      fit: (opts.fit || {})[keyword] || '미확인',
+      brand: classifyBrand(keyword, opts.brand || []) || (suspectBrand(keyword, entry, seeds) ? '브랜드의심' : ''),
+      fit: judgeFit(entry, paths),
+      path: entry ? entry.path : '',
+      type: entry ? entry.type : '',
       selected: false,
     });
   });
   rows.sort(function (a, b) { return b.total - a.total; });
   applySelection(rows, opts.count);
-  return { rows: rows, removedChild: removedChild };
+  return { rows: rows, removedChild: removedChild, hasBase: paths.length > 0 };
 }
 
-/** 합계 순으로 정렬된 줄에서 브랜드가 아니고 부적합도 아닌 상위 count개를 체크한다. */
+/** 합계 순으로 정렬된 줄에서 적합하고 브랜드가 아닌 상위 count개를 체크한다. */
 function applySelection(rows, count) {
   var picked = 0;
   rows.forEach(function (r) {
-    r.selected = r.brand === '' && r.fit !== '부적합' && picked < count;
+    r.selected = r.brand === '' && r.fit === '적합' && picked < count;
     if (r.selected) picked++;
   });
 }
 
-// ---- 쇼핑 검색 결과로 관련 여부·브랜드 판별 ----
-var FIT_SHARE = 0.3; // 상위 상품 중 기준 카테고리 비율이 이만큼 이상이면 적합
-var REF_SHARE = 0.2; // 기준 카테고리로 삼을 최소 비율
-var NO_BRAND = ['기타', '해외브랜드', '브랜드없음', '자체제작', '자체브랜드', 'oem', 'odm', '상세설명참조', '상세페이지참조', '없음', '미정', 'n/a', '해외', '국산', '중국', '수입'];
+// ---- 분류 사전으로 관련 여부·브랜드 판별 ----
 
-function categoryPath(item) {
-  return [item.category1, item.category2, item.category3, item.category4]
-    .filter(function (c) { return c; })
-    .join('>');
-}
-
-/** 시작 키워드 상위 상품에서 자주 나온 쇼핑 카테고리(최대 3개). 비율이 낮으면 1등만. */
-function pickReferencePaths(items) {
-  var count = {};
-  (items || []).forEach(function (it) {
-    var p = categoryPath(it);
-    if (p) count[p] = (count[p] || 0) + 1;
+/** `분류` 탭의 앞 7칸 → {키워드: {path, brand, type}}. type은 판정 근거를 함께 적는다(예: "쇼핑형(불사자)"). */
+function indexDictionary(rows) {
+  var out = Object.create(null);
+  rows.forEach(function (r) {
+    var type = String(r[5] || '미확인');
+    out[normWord(r[0])] = { path: String(r[2]), brand: r[3] === 'Y', type: type !== '미확인' && r[6] === '불사자' ? type + '(불사자)' : type };
   });
-  var paths = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; });
-  var big = paths.filter(function (p) { return count[p] / items.length >= REF_SHARE; }).slice(0, 3);
-  return big.length ? big : paths.slice(0, 1);
+  return out;
 }
 
-/** '적합' | '부적합' | '미확인'(근거가 없을 때). shortcut: 상위 상품이 적으면 한두 개로 갈린다, 필요하면 display를 늘린다. */
-function judgeFit(items, refPaths) {
-  if (!items || !items.length || !refPaths || !refPaths.length) return '미확인';
-  var hit = items.filter(function (it) { return refPaths.indexOf(categoryPath(it)) >= 0; }).length;
-  return hit / items.length >= FIT_SHARE ? '적합' : '부적합';
+/** 시작 키워드들의 쇼핑 카테고리 경로. 사전에 없는 것은 빠진다. */
+function seedPaths(seeds, dict) {
+  return seeds
+    .map(function (s) { return (dict[normWord(s)] || {}).path; })
+    .filter(function (p) { return p; });
 }
 
-/** 상품의 브랜드·제조사 중 2번 이상 나온 이름. 자리표시 값과 시작 키워드 단어는 뺀다. */
-function extractBrands(items, seeds) {
-  var count = {};
-  var seedWords = (seeds || []).map(normWord);
-  (items || []).forEach(function (it) {
-    var name = String(it.brand || it.maker || '').trim();
-    var n = normWord(name);
-    if (name.length < 2 || /^\d+$/.test(name) || NO_BRAND.indexOf(n) >= 0 || seedWords.indexOf(n) >= 0) return;
-    count[name] = (count[name] || 0) + 1;
-  });
-  return Object.keys(count)
-    .filter(function (w) { return count[w] >= 2; })
-    .sort(function (a, b) { return count[b] - count[a]; });
+/** '적합' | '부적합' | '미확인'(사전에 없거나 시작 키워드의 경로를 모를 때). */
+function judgeFit(entry, paths) {
+  if (!entry || !entry.path || !paths.length) return '미확인';
+  return paths.indexOf(entry.path) >= 0 ? '적합' : '부적합';
+}
+
+/** 사전의 브랜드 표시는 틀린 것이 섞여 있다. 카테고리 이름과 같은 말(딸기)과 시작 키워드는 브랜드로 보지 않는다. */
+function suspectBrand(keyword, entry, seeds) {
+  if (!entry || !entry.brand) return false;
+  var k = normWord(keyword);
+  return entry.path.split(/[>/]/).concat(seeds).map(normWord).indexOf(k) < 0;
 }
 
 /** 시작 키워드를 네이버 hintKeywords 값으로(공백 제거, 최대 5개). */

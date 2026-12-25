@@ -29,7 +29,6 @@ function notice(status: Status) {
   if (status.mock)
     return "서버가 샘플 응답(MOCK=1)으로 동작 중이에요. 네이버 키를 넣고 MOCK을 지우면 실제 데이터를 가져와요.";
   if (!status.hasKeys) return "네이버 API 키가 아직 없어요. [가져오기]가 실패해요.";
-  if (!status.hasShopKeys) return "네이버 검색(쇼핑) 키가 없어요. 관련 없는 키워드와 브랜드를 자동으로 거르지 못해요.";
   return "";
 }
 

@@ -92,7 +92,7 @@ function makeCandidates(cat: Category): { rows: Candidate[]; removedChild: numbe
       const h = hash(keyword);
       const pc = suf === "" ? 18_200 : (h % 60) * 90 + 5;
       const mobile = suf === "" ? 96_400 : (h % 97) * 410 + 5;
-      const fit = /500ml/i.test(keyword) ? "부적합" : "적합"; // 서버는 쇼핑 분류로 판별한다
+      const fit = /500ml/i.test(keyword) ? "부적합" : "적합"; // 서버는 분류 사전의 쇼핑 분류로 판별한다
       const brandHit = state.lists.brand.find((b) => norm(keyword).includes(norm(b.word)));
       const brand = brandHit
         ? brandHit.kind
@@ -107,12 +107,14 @@ function makeCandidates(cat: Category): { rows: Candidate[]; removedChild: numbe
         comp: (["낮음", "중간", "높음"] as const)[h % 3],
         brand,
         fit,
+        path: fit === "적합" ? `예시>${cat.name}` : "예시>다른 분류",
+        type: "쇼핑형",
         selected: false,
       });
     }
   rows.sort((a, b) => b.total - a.total);
   rows
-    .filter((r) => r.brand === "" && r.fit !== "부적합")
+    .filter((r) => r.brand === "" && r.fit === "적합")
     .slice(0, cat.count)
     .forEach((r) => (r.selected = true));
   return { rows, removedChild };
@@ -126,7 +128,7 @@ export async function mockServer(body: Body): Promise<Env> {
   const name = String(body.name ?? "");
   switch (body.action) {
     case "status":
-      return { ok: true, data: { mock: true, hasKeys: false, hasShopKeys: true } };
+      return { ok: true, data: { mock: true, hasKeys: false } };
     case "categories":
       return { ok: true, data: state.categories };
     case "saveCategory": {
@@ -154,7 +156,7 @@ export async function mockServer(body: Body): Promise<Env> {
         cat.updatedAt = now();
         cat.status = "정상";
       }
-      return { ok: true, data: { count, removedChild, unchecked: 0, shopKeys: true, failed: [] } };
+      return { ok: true, data: { count, removedChild, unchecked: 0, noBase: [], failed: [] } };
     }
     case "candidates":
       return { ok: true, data: state.candidates[name] ?? [] };
