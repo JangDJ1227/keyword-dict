@@ -20,7 +20,7 @@ export const defaultFilter: CandidateFilter = {
   max: null,
   comp: "",
   showMisfit: false,
-  include: { 브랜드명: false, 브랜드상품: false, 품번: false },
+  include: { 브랜드명: false, 브랜드상품: false, 품번: false, 브랜드의심: true },
 };
 
 const norm = (s: string) => s.replace(/\s/g, "").toLowerCase();

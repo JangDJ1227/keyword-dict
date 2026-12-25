@@ -29,8 +29,8 @@ interface CategoryOption {
   count: number;
 }
 
-const BRAND_KINDS = ["브랜드명", "브랜드상품", "품번"] as const;
-const BRAND_LABEL = { 브랜드명: "브랜드명", 브랜드상품: "브랜드 상품", 품번: "품번" };
+const BRAND_KINDS = ["브랜드명", "브랜드상품", "품번", "브랜드의심"] as const;
+const BRAND_LABEL = { 브랜드명: "브랜드명", 브랜드상품: "브랜드 상품", 품번: "품번", 브랜드의심: "브랜드 의심" };
 
 /** 카테고리를 골라 후보를 거르고 체크한다. */
 export const CandidatePicker = ({ categories }: { categories: CategoryOption[] }) => {
@@ -214,6 +214,8 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
                   <TableHead>경쟁</TableHead>
                   <TableHead>브랜드</TableHead>
                   <TableHead>관련</TableHead>
+                  <TableHead>쇼핑 분류</TableHead>
+                  <TableHead>유형</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -244,10 +246,12 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
                     <TableCell>
                       {r.fit !== "적합" && (
                         <Badge variant="outline" className="text-muted-foreground">
-                          {r.fit === "부적합" ? "관련 없음" : "확인 전"}
+                          {r.fit === "부적합" ? "관련 없음" : "미확인"}
                         </Badge>
                       )}
                     </TableCell>
+                    <TableCell title={r.path}>{r.path.split(">").pop() || "-"}</TableCell>
+                    <TableCell>{r.type || "-"}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -255,7 +259,8 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
           )}
           <p className="text-xs text-muted-foreground">
             검색·숫자 필터는 보기만 줄여요. 검색량 필터는 위에서 고른 기준(합계·PC·모바일)에 적용돼요. 숨겨진 키워드도
-            고른 상태는 그대로예요. 검색량 10 미만은 5로 계산해요.
+            고른 상태는 그대로예요. 검색량 10 미만은 5로 계산해요. 쇼핑 분류와 브랜드 의심은 불사자 자료라 틀릴 수
+            있어요. 미확인은 분류 사전에 없는 키워드예요.
           </p>
         </CardContent>
       </Card>

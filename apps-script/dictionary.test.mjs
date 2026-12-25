@@ -105,3 +105,37 @@ it("API HUB 키가 없으면 개발자센터 주소와 키를 쓴다", () => {
   expect(hub.url).toContain("naverapihub");
   expect(hub.headers["X-NCP-APIGW-API-KEY"]).toBe("d");
 });
+
+it("가져오기가 분류 탭의 값을 후보 탭에 쓰고 화면으로 그대로 돌려준다", () => {
+  const tabs = {
+    카테고리: [["캠핑의자", "캠핑의자", 10, "", "", ""], ["없는것", "없는말", 10, "", "", ""]],
+    후보: [], 제외어: [], 브랜드: [],
+    분류: [
+      ["캠핑의자", "스포츠/레저", "캠핑>캠핑의자", "N", "", "쇼핑형", "네이버", 1, "", 10, ""],
+      ["화목난로", "디지털/가전", "계절가전>난로", "N", "", "쇼핑형", "불사자", 1, "", 10, ""],
+    ],
+  };
+  const sheet = (rows) => ({
+    getLastRow: () => rows.length + 1,
+    getRange: (row, col, n = 1, w = 1) => ({
+      getValue: () => "머리글",
+      getValues: () => rows.slice(row - 2, row - 2 + n).map((r) => Array.from({ length: w }, (_, i) => r[i] ?? "")),
+      clearContent: () => rows.splice(0),
+      setValues: (v) => v.forEach((r, i) => (rows[row - 2 + i] = [...r])),
+    }),
+  });
+  const ctx = load({
+    Utilities: { sleep: () => {} },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => "" }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: (n) => tabs[n] && sheet(tabs[n]) }) },
+  });
+  ctx.naverKeywords = () => ["화목난로", "캠핑의자"].map((k) => ({ relKeyword: k, monthlyPcQcCnt: 1, monthlyMobileQcCnt: 1 }));
+  const summary = ctx.fetchCategories("all");
+  expect(Array.from(summary.failed)).toEqual([]);
+  expect(Array.from(summary.noBase)).toEqual(["없는것"]);
+  const rows = ctx.ACTIONS.candidates({ name: "캠핑의자" });
+  expect(Array.from(rows, (r) => [r.keyword, r.fit, r.path, r.type, r.selected])).toEqual([
+    ["화목난로", "부적합", "계절가전>난로", "쇼핑형(불사자)", false],
+    ["캠핑의자", "적합", "캠핑>캠핑의자", "쇼핑형", true],
+  ]);
+});

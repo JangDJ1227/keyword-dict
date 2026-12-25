@@ -37,7 +37,7 @@ pnpm tsc && pnpm lint && pnpm format:check && pnpm test && pnpm build
 ### 1. 구글 시트 + Apps Script
 1. 구글 시트를 새로 만든다(이름 예: 키워드 사전).
 2. 메뉴 **확장 프로그램 → Apps Script**를 연다.
-3. `apps-script/` 의 `Code.js`, `logic.js`, `naver.js`, `shopping.js`, `dictionary.js` 내용을 같은 이름의 스크립트 파일로 붙여 넣는다. **프로젝트 설정 → "appsscript.json 표시"**를 켜고 `appsscript.json`도 붙여 넣는다.
+3. `apps-script/` 의 `Code.js`, `logic.js`, `naver.js`, `dictionary.js` 내용을 같은 이름의 스크립트 파일로 붙여 넣는다. **프로젝트 설정 → "appsscript.json 표시"**를 켜고 `appsscript.json`도 붙여 넣는다.
    - clasp를 쓰면: `npm i -g @google/clasp` → `clasp login` → `apps-script/.clasp.json`을 `.clasp.json.example`처럼 만들고(scriptId는 프로젝트 설정에 있음) `clasp push`.
 4. 편집기에서 함수 `setup`을 한 번 실행한다 → 권한 승인 → 시트에 탭이 생긴다.
 5. **프로젝트 설정 → 스크립트 속성**에 넣는다(값은 직접 입력, 어디에도 적지 않기):
@@ -69,4 +69,5 @@ pnpm tsc && pnpm lint && pnpm format:check && pnpm test && pnpm build
 4. 시트를 새로 고치면 생기는 메뉴 **분류 사전**에서 `1. 시험 100개 조회` → `시험` 탭의 정답을 `쇼핑형`/`검색형`으로 채움 → `2. 시험 채점`(60개 이상 판정하고 그중 90% 이상 맞으면 통과) → `3. 전체 검증 이어하기`.
    - 점수 0.27 이상만 쇼핑형, 나머지는 미확인. 점수·검색량은 저장하므로 검색형 규칙은 나중에 정한다.
    - 매일 자동으로 돌리려면 Apps Script 왼쪽 **트리거**에서 `dictVerify`를 시간 기반(일 단위)으로 추가한다.
+   - 웹의 [가져오기]는 `분류` 탭에서 쇼핑 분류·브랜드·유형을 찾아 후보에 붙인다. 시작 키워드와 분류 경로가 같은 것만 자동 선택한다.
    - 3번은 한 번에 5분 안쪽으로 돌고 멈춘 곳부터 이어진다. 손으로 고친 줄은 근거를 `눈검수`로 두면 덮지 않는다.
