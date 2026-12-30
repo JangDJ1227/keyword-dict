@@ -107,17 +107,21 @@ function insightRequest(body) {
   };
 }
 
-/** 응답 목록(같은 순서). 400은 그 묶음만 null, 전부 400이거나 다른 오류면 멈춘다. */
+/** 응답 목록(같은 순서). 가끔 나는 400은 그 요청만 두 번 더 보낸다. 끝내 400이면 그 묶음만 null, 전부 400이거나 다른 오류면 멈춘다. */
 function dictFetch(requests, label) {
-  var out = UrlFetchApp.fetchAll(requests).map(function (res) {
-    var code = res.getResponseCode();
-    if (code === 200) return JSON.parse(res.getContentText());
-    if (code === 400) return null;
-    if (code === 429) fail('RATE', label + ' 호출 한도에 걸려 멈췄어요. 나중에 이어하기를 눌러 주세요');
-    if (code === 401 || code === 403) fail('KEY', label + ' 키가 틀렸거나 권한이 없습니다');
-    fail('NAVER', label + ' 응답 오류 ' + code);
-  });
-  if (out.every(function (o) { return o === null; })) fail('NAVER_INPUT', label + ' 요청이 모두 거절됐습니다(400)');
-  Utilities.sleep(DICT_PAUSE_MS);
+  var out = requests.map(function () { return null; });
+  var left = requests.map(function (_, i) { return i; });
+  for (var attempt = 0; attempt < 3 && left.length; attempt++) {
+    left = UrlFetchApp.fetchAll(left.map(function (i) { return requests[i]; })).map(function (res, n) {
+      var code = res.getResponseCode();
+      if (code === 200) out[left[n]] = JSON.parse(res.getContentText());
+      else if (code === 429) fail('RATE', label + ' 호출 한도에 걸려 멈췄어요. 나중에 이어하기를 눌러 주세요');
+      else if (code === 401 || code === 403) fail('KEY', label + ' 키가 틀렸거나 권한이 없습니다');
+      else if (code !== 400) fail('NAVER', label + ' 응답 오류 ' + code);
+      return code === 400 ? left[n] : -1;
+    }).filter(function (i) { return i >= 0; });
+    Utilities.sleep(DICT_PAUSE_MS);
+  }
+  if (left.length === requests.length) fail('NAVER_INPUT', label + ' 요청이 모두 거절됐습니다(400)');
   return out;
 }

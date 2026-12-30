@@ -70,6 +70,24 @@ describe("시트 검증", () => {
   });
 });
 
+it("400은 그 요청만 다시 보내고 끝내 안 되면 null로 둔다", () => {
+  const sent = [];
+  const ctx = load({
+    Utilities: { sleep() {} },
+    UrlFetchApp: {
+      fetchAll: (reqs) =>
+        reqs.map((q) => {
+          sent.push(q);
+          const ok = q === "a" || (q === "b" && sent.filter((x) => x === "b").length === 2);
+          return { getResponseCode: () => (ok ? 200 : 400), getContentText: () => JSON.stringify(q) };
+        }),
+    },
+  });
+  expect(Array.from(ctx.dictFetch(["a", "b", "c"], ""))).toEqual(["a", "b", null]);
+  expect(sent).toEqual(["a", "b", "c", "b", "c", "c"]);
+  expect(() => ctx.dictFetch(["c"], "")).toThrow("모두 거절");
+});
+
 it("API HUB 키가 없으면 개발자센터 주소와 키를 쓴다", () => {
   const ask = (props) => {
     const ctx = load({ PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] }) } });
