@@ -9,9 +9,8 @@ var SHEETS = {
   result: { name: '결과', headers: ['카테고리', '상품명용', '태그용', '개수', '만든날'] },
   child: { name: '제외어', headers: ['단어'] },
   brand: { name: '브랜드', headers: ['단어', '종류'] },
-  // 분류·시험은 tools/build-dictionary.py가 만든 CSV를 가져온 탭. 서버는 F~K(유형~갱신일)만 고친다.
+  // 분류는 tools/build-dictionary.py가 만든 CSV를 가져온 탭. 서버는 F~K(유형~갱신일)만 고친다.
   classify: { name: '분류', headers: ['키워드', '대분류', '카테고리', '브랜드', '불사자라벨', '유형', '근거', '점수', '카테고리상태', '검색량', '갱신일'] },
-  trial: { name: '시험', headers: ['키워드', '대분류', '카테고리', '브랜드', '불사자라벨', '유형', '근거', '점수', '카테고리상태', '검색량', '갱신일', '정답', '확인주소'] },
 };
 
 var WRITE_ACTIONS = { saveCategory: 1, deleteCategory: 1, fetch: 1, saveSelection: 1, saveLists: 1 };
