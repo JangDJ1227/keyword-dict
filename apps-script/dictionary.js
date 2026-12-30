@@ -41,7 +41,9 @@ function dictRun(work) {
   var lock = LockService.getDocumentLock();
   if (!lock.tryLock(1000)) return ss.toast('이미 실행 중입니다', '분류 사전');
   try {
-    ss.toast(work(), '분류 사전', -1);
+    var message = work();
+    console.log(message); // 타이머 실행은 시트 알림이 안 보여 실행 기록에 남긴다
+    ss.toast(message, '분류 사전', -1);
   } finally {
     lock.releaseLock();
   }
