@@ -4,8 +4,8 @@
 
 var HUB_URL = 'https://naverapihub.apigw.ntruss.com/shopping/v1/category/keywords';
 var DATALAB_URL = 'https://openapi.naver.com/v1/datalab/shopping/category/keywords';
-var DICT_PARALLEL = 5; // 한 번에 보내는 요청 수
-var DICT_PAUSE_MS = 700; // 묶음 사이 대기(초당 8회 이하)
+var DICT_PARALLEL = 20; // 한 번에 보내는 요청 수(API HUB 한도는 초당 50회)
+var DICT_PAUSE_MS = 700; // 묶음 사이 대기
 var DICT_BLOCK = 500; // 이만큼 처리할 때마다 시트에 저장한다
 var DICT_FIRST_OUT = 6; // F열(유형)부터가 서버가 쓰는 칸
 
