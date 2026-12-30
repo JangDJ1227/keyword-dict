@@ -4,7 +4,7 @@
 
 var HUB_URL = 'https://naverapihub.apigw.ntruss.com/shopping/v1/category/keywords';
 var DATALAB_URL = 'https://openapi.naver.com/v1/datalab/shopping/category/keywords';
-var DICT_PARALLEL = 20; // 한 번에 보내는 요청 수(API HUB 한도는 초당 50회)
+var DICT_PARALLEL = 5; // 한 번에 보내는 요청 수. 20개는 네이버 쪽 오류(400)가 잦았다(2026-12-30)
 var DICT_PAUSE_MS = 700; // 묶음 사이 대기
 var DICT_BLOCK = 500; // 이만큼 처리할 때마다 시트에 저장한다
 var DICT_FIRST_OUT = 6; // F열(유형)부터가 서버가 쓰는 칸
@@ -120,7 +120,7 @@ function dictFetch(requests, label) {
       else if (code !== 400) fail('NAVER', label + ' 응답 오류 ' + code);
       return code === 400 ? left[n] : -1;
     }).filter(function (i) { return i >= 0; });
-    Utilities.sleep(DICT_PAUSE_MS);
+    Utilities.sleep(left.length ? 3000 * (attempt + 1) : DICT_PAUSE_MS); // 거절이 있으면 더 쉰다
   }
   if (left.length === requests.length) fail('NAVER_INPUT', label + ' 요청이 모두 거절됐습니다(400)');
   return out;
