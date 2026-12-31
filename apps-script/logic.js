@@ -113,6 +113,22 @@ function indexDictionary(rows) {
   return out;
 }
 
+// shortcut: 줄이 섞여 있으면 구간이 이어져 거의 전체를 읽는다. `분류` 탭에 줄을 붙인 뒤에는 스마트스토어카테고리 순으로 정렬한다.
+var SPAN_GAP = 2000; // 이보다 가까운 구간은 한 번에 읽는다(시트를 여러 번 부르는 것보다 빠르다)
+
+/** 스마트스토어카테고리 열에서 고른 대분류가 있는 구간 [시작, 줄 수]. 빈칸은 불사자 카테고리로 봐야 해서 함께 읽는다. */
+function rowSpans(stores, top) {
+  var spans = [];
+  stores.forEach(function (r, i) {
+    var path = String(r[0]);
+    if (path && path.split('>')[0] !== top) return;
+    var last = spans[spans.length - 1];
+    if (last && i - (last[0] + last[1]) < SPAN_GAP) last[1] = i - last[0] + 1;
+    else spans.push([i, 1]);
+  });
+  return spans;
+}
+
 /** `분류` 탭 → 대분류 하나의 키워드(검색량 많은 순). 경로는 스마트스토어 것, 없으면 불사자 것. codes는 paths와 같은 순서의 카테고리번호. 줄 모양은 keyword.types.ts의 DictionaryRow. */
 function pickDictionary(values, top) {
   var ids = Object.create(null);

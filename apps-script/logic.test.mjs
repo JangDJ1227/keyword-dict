@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 const ctx = {};
 vm.runInNewContext(readFileSync(new URL("./logic.js", import.meta.url), "utf8"), ctx);
 const { parseVolume, hasModelCode, classifyBrand, buildCandidates, toHintKeywords, DEFAULT_CHILD_WORDS, checkIdTokenClaims,
-  indexDictionary, pickDictionary, pickMarkets } =
+  indexDictionary, pickDictionary, pickMarkets, rowSpans, SPAN_GAP } =
   ctx;
 
 describe("Apps Script logic", () => {
@@ -38,6 +38,15 @@ describe("Apps Script logic", () => {
         ["한과", 0, 500, "쇼핑형", 0, 0],
       ],
     });
+  });
+
+  it("고른 대분류의 줄과 빈칸만 읽고, 가까운 구간은 합친다", () => {
+    const spans = (list, top) => JSON.parse(JSON.stringify(rowSpans(list.map((v) => [v]), top)));
+    const other = Array(SPAN_GAP).fill("패션의류>바지");
+    expect(spans(["식품>귤", "식품>감", ...other, "식품", ""], "식품")).toEqual([[0, 2], [SPAN_GAP + 2, 2]]);
+    expect(spans(["식품>귤", ...other.slice(1), "식품>감"], "식품")).toEqual([[0, SPAN_GAP + 1]]);
+    expect(spans(["식품점>귤", "패션의류"], "식품")).toEqual([]);
+    expect(spans([], "식품")).toEqual([]);
   });
 
   it("카테고리번호로 마켓별 카테고리를 찾고, 없으면 null", () => {
