@@ -11,37 +11,14 @@ const load = (extra = {}) => {
   return ctx;
 };
 
-describe("분류 판정", () => {
+it("같은 대분류끼리 5개씩 묶고 모르는 대분류는 뺀다", () => {
   const c = load();
-
-  it("같은 대분류끼리 4개씩 묶고 기준 키워드를 앞에 둔다", () => {
-    const rows = [..."abcde"].map((keyword) => ({ keyword, category: "식품" }));
-    const chunks = c.chunkByCategory([...rows, { keyword: "의자", category: "가구/인테리어" }, { keyword: "x", category: "없음" }]);
-    expect(Array.from(chunks, (x) => x.rows.length)).toEqual([4, 1, 1]);
-    expect(Array.from(c.chunkKeywords(chunks[0]))).toEqual(["반찬", "a", "b", "c", "d"]);
-    expect(Array.from(c.chunkKeywords({ category: "식품", rows: [{ keyword: "반찬" }] }))).toEqual(["반찬"]);
-  });
-
-  it("검색당 클릭을 기준 키워드와 비교한다", () => {
-    const clicks = { 기준: 100, 상품: 50 };
-    const volumes = { 기준: 1000, 상품: 500, 정보: 5000, 작음: 10 };
-    expect(c.shoppingScore("상품", "기준", clicks, volumes)).toBe(1);
-    expect(c.shoppingScore("정보", "기준", clicks, volumes)).toBe(0);
-    expect(c.shoppingScore("작음", "기준", clicks, volumes)).toBeNull();
-    expect(c.shoppingScore("상품", "기준", {}, volumes)).toBeNull();
-  });
-
-  it("점수가 충분한 것만 쇼핑형, 나머지는 미확인", () => {
-    expect([0.27, 0.26, 0, null].map((s) => c.classifyType(s))).toEqual(["쇼핑형", "미확인", "미확인", "미확인"]);
-  });
-
-  it("60개 이상 판정하고 90% 이상 맞아야 통과", () => {
-    const make = (decided, wrong) =>
-      Array.from({ length: 100 }, (_, i) => ({ score: i < decided ? 1 : 0.1, answer: i < wrong ? "검색형" : "쇼핑형" }));
-    expect(c.gradeTrial(make(60, 6))).toMatchObject({ decided: 60, correct: 54, pass: true });
-    expect(c.gradeTrial(make(60, 7)).pass).toBe(false);
-    expect(c.gradeTrial(make(59, 0)).pass).toBe(false);
-  });
+  const rows = [..."abcdef"].map((keyword) => ({ keyword, category: "식품" }));
+  const chunks = c.chunkByCategory([...rows, { keyword: "의자", category: "가구/인테리어" }, { keyword: "x", category: "없음" }]);
+  expect(Array.from(chunks, (x) => x.rows.length)).toEqual([5, 1, 1]);
+  const body = c.insightBody(chunks[0], "2026-12-01", "2026-12-30");
+  expect(body.category).toBe("50000006");
+  expect(Array.from(body.keyword, (k) => k.name)).toEqual([..."abcde"]);
 });
 
 describe("시트 검증", () => {
@@ -61,27 +38,27 @@ describe("시트 검증", () => {
         fetchAll: (reqs) =>
           reqs.map((q) => {
             calls.push(q);
-            if (q.method === "get")
-              return reply(200, { keywordList: ["반찬", "사과", "뜻"].map((relKeyword) => ({ relKeyword, monthlyPcQcCnt: 500, monthlyMobileQcCnt: 500 })) });
-            return reply(insightCode, { results: [{ title: "반찬", data: [{ ratio: 100 }] }, { title: "사과", data: [{ ratio: 90 }, { ratio: 10 }] }, { title: "뜻", data: [] }] });
+            return reply(insightCode, { results: [{ title: "사과", data: [{ ratio: 90 }, { ratio: 10 }] }, { title: "뜻", data: [] }] });
           }),
       },
     });
     return { ctx, saved, calls };
   };
 
-  it("판정을 쓰고 눈검수·이미 끝난 줄은 건드리지 않는다", () => {
+  it("상태만 쓰고 유형·점수·검색량과 끝난 줄은 건드리지 않는다", () => {
     const { ctx, saved, calls } = setup([row("사과"), row("뜻", "쇼핑형"), row("손댄것", "검색형", "눈검수"), row("끝난것", "쇼핑형", "네이버", "어제")]);
     const r = ctx.verifyBlock(ctx.SHEETS.classify, 2, 4, Date.now());
     expect(r).toMatchObject({ done: 2, stopped: "" });
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).not.toContain("searchad");
     expect(saved[0].col).toBe(6);
-    expect(Array.from(saved[0].v, (v) => v.slice(0, 4))).toEqual([
-      ["쇼핑형", "네이버", 1, "대분류 확인"],
-      ["미확인", "네이버", 0, "클릭없음"],
-      ["검색형", "눈검수", "", "미검증"],
-      ["쇼핑형", "네이버", "", "미검증"],
+    expect(Array.from(saved[0].v, (v) => v.slice(0, 5))).toEqual([
+      ["미확인", "불사자", "", "대분류 확인", 1000],
+      ["쇼핑형", "불사자", "", "클릭없음", 1000],
+      ["검색형", "눈검수", "", "미검증", 1000],
+      ["쇼핑형", "네이버", "", "미검증", 1000],
     ]);
+    expect(Array.from(saved[0].v, (v) => v[5] !== "")).toEqual([true, true, false, true]);
   });
 
   it("한도(429)에 걸리면 멈추고 줄을 남겨 둔다", () => {
@@ -91,6 +68,24 @@ describe("시트 검증", () => {
     expect(r.stopped).toContain("한도");
     expect(saved[0].v[0][5]).toBe("");
   });
+});
+
+it("400은 그 요청만 다시 보내고 끝내 안 되면 null로 둔다", () => {
+  const sent = [];
+  const ctx = load({
+    Utilities: { sleep() {} },
+    UrlFetchApp: {
+      fetchAll: (reqs) =>
+        reqs.map((q) => {
+          sent.push(q);
+          const ok = q === "a" || (q === "b" && sent.filter((x) => x === "b").length === 2);
+          return { getResponseCode: () => (ok ? 200 : 400), getContentText: () => JSON.stringify(q) };
+        }),
+    },
+  });
+  expect(Array.from(ctx.dictFetch(["a", "b", "c"], ""))).toEqual(["a", "b", null]);
+  expect(sent).toEqual(["a", "b", "c", "b", "c", "c"]);
+  expect(() => ctx.dictFetch(["c"], "")).toThrow("모두 거절");
 });
 
 it("API HUB 키가 없으면 개발자센터 주소와 키를 쓴다", () => {

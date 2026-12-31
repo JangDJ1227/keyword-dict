@@ -1,50 +1,22 @@
 // 분류 사전 검증. 시트 메뉴 "분류 사전"에서 실행한다.
-// 검색광고 API(현재 검색량)와 쇼핑인사이트(같은 30일의 쇼핑 클릭)를 비교한다.
-// 스크립트 속성: NAVER_SEARCH_ID·NAVER_SEARCH_SECRET(개발자센터) 또는 API_HUB_ID·API_HUB_SECRET(있으면 먼저 씀), DICT_PASS·DICT_CURSOR(코드가 기록).
+// 저장된 대분류에서 최근 30일 쇼핑 클릭이 나오는지 쇼핑인사이트로 확인한다. 검색광고 API는 광고 관리에만 쓸 수 있어 부르지 않는다.
+// 스크립트 속성: NAVER_SEARCH_ID·NAVER_SEARCH_SECRET(개발자센터) 또는 API_HUB_ID·API_HUB_SECRET(있으면 먼저 씀), DICT_CURSOR(코드가 기록).
 
 var HUB_URL = 'https://naverapihub.apigw.ntruss.com/shopping/v1/category/keywords';
 var DATALAB_URL = 'https://openapi.naver.com/v1/datalab/shopping/category/keywords';
-var DICT_PARALLEL = 5; // 한 번에 보내는 요청 수
-var DICT_PAUSE_MS = 700; // 묶음 사이 대기(초당 8회 이하)
+var DICT_PARALLEL = 5; // 한 번에 보내는 요청 수. 20개는 네이버 쪽 오류(400)가 잦았다(2026-12-30)
+var DICT_PAUSE_MS = 700; // 묶음 사이 대기
 var DICT_BLOCK = 500; // 이만큼 처리할 때마다 시트에 저장한다
 var DICT_FIRST_OUT = 6; // F열(유형)부터가 서버가 쓰는 칸
 
 function onOpen() {
   SpreadsheetApp.getActiveSpreadsheet().addMenu('분류 사전', [
-    { name: '1. 시험 100개 조회', functionName: 'dictTrial' },
-    { name: '2. 시험 채점', functionName: 'dictCalibrate' },
-    { name: '3. 전체 검증 이어하기', functionName: 'dictVerify' },
+    { name: '대분류 확인 이어하기', functionName: 'dictVerify' },
   ]);
-}
-
-function dictTrial() {
-  dictRun(function () {
-    var started = Date.now();
-    var last = sheetOf(SHEETS.trial).getLastRow();
-    if (last < 2) fail('INPUT', '시험.csv를 "시험" 탭으로 먼저 가져와 주세요');
-    var r = verifyBlock(SHEETS.trial, 2, last - 1, started);
-    return r.done + '개 조회' + (r.stopped ? ' 후 멈춤: ' + r.stopped : ' 완료. 정답 칸을 채운 뒤 채점하세요');
-  });
-}
-
-function dictCalibrate() {
-  dictRun(function () {
-    var samples = readRows(SHEETS.trial).map(function (r) {
-      return { score: r[7] === '' ? null : Number(r[7]), answer: String(r[11]).trim() };
-    });
-    var ready = samples.length === 100 && samples.every(function (s) { return s.answer === '쇼핑형' || s.answer === '검색형'; });
-    if (!ready) fail('INPUT', '시험 100개의 정답을 모두 "쇼핑형" 또는 "검색형"으로 채워 주세요');
-    var c = gradeTrial(samples);
-    var props = PropertiesService.getScriptProperties();
-    if (c.pass) props.setProperty('DICT_PASS', 'Y');
-    else props.deleteProperty('DICT_PASS');
-    return '100개 중 ' + c.decided + '개 판정, ' + c.correct + '개 일치: ' + (c.pass ? '통과. 전체 검증을 시작할 수 있어요' : '기준(' + TRIAL_MIN_DECIDED + '개 이상 판정, ' + TRIAL_MIN_RATE * 100 + '% 일치) 미달. 전체 검증은 잠겨 있어요');
-  });
 }
 
 function dictVerify() {
   dictRun(function () {
-    if (prop('DICT_PASS') !== 'Y') fail('INPUT', '시험 채점을 먼저 통과해야 합니다');
     var started = Date.now();
     var last = sheetOf(SHEETS.classify).getLastRow();
     if (last < 2) fail('INPUT', '분류.csv를 "분류" 탭으로 먼저 가져와 주세요');
@@ -69,13 +41,15 @@ function dictRun(work) {
   var lock = LockService.getDocumentLock();
   if (!lock.tryLock(1000)) return ss.toast('이미 실행 중입니다', '분류 사전');
   try {
-    ss.toast(work(), '분류 사전', -1);
+    var message = work();
+    console.log(message); // 타이머 실행은 시트 알림이 안 보여 실행 기록에 남긴다
+    ss.toast(message, '분류 사전', -1);
   } finally {
     lock.releaseLock();
   }
 }
 
-/** 갱신일이 빈 줄만 판정해 F~K열에 쓴다. 중간에 멈춰도 끝난 줄은 저장한다. */
+/** 갱신일이 빈 줄만 확인해 카테고리상태·갱신일을 채운다(유형·점수·검색량은 그대로). 중간에 멈춰도 끝난 줄은 저장한다. */
 function verifyBlock(def, firstRow, count, started) {
   var sh = sheetOf(def);
   var values = sh.getRange(firstRow, 1, count, 11).getValues();
@@ -101,7 +75,6 @@ function verifyBlock(def, firstRow, count, started) {
 }
 
 function verifyChunks(chunks) {
-  var volumes = dictFetch(chunks.map(function (c) { return adRequest(chunkKeywords(c)); }), '검색광고');
   var end = new Date(Date.now() - 86400000);
   var start = new Date(end.getTime() - 29 * 86400000);
   var day = function (d) { return Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd'); };
@@ -109,22 +82,9 @@ function verifyChunks(chunks) {
   var now = new Date();
   var done = 0;
   chunks.forEach(function (c, i) {
-    var ok = volumes[i] && clicks[i];
-    var vol = ok ? sumVolumes(volumes[i].keywordList) : {};
-    var clk = ok ? sumClicks(clicks[i]) : {};
-    var ref = INSIGHT_CATEGORIES[c.category].ref;
-    if (ok && !(clk[normWord(ref)] > 0)) fail('REF', c.category + ' 기준 키워드 "' + ref + '"의 클릭이 없습니다. 카테고리 코드를 확인해 주세요');
+    var clk = sumClicks(clicks[i]);
     c.rows.forEach(function (r) {
-      var k = normWord(r.keyword);
-      var score = ok ? shoppingScore(r.keyword, ref, clk, vol) : null;
-      // 조회에 실패한 줄은 불사자 값을 덮지 않는다
-      if (ok) {
-        r.cells[5] = classifyType(score);
-        r.cells[6] = '네이버';
-        r.cells[7] = score === null ? '' : score;
-      }
-      r.cells[8] = !ok ? '조회실패' : clk[k] > 0 ? '대분류 확인' : '클릭없음';
-      if (vol[k] !== undefined) r.cells[9] = vol[k];
+      r.cells[8] = !clicks[i] ? '조회실패' : clk[normWord(r.keyword)] > 0 ? '대분류 확인' : '클릭없음';
       r.cells[10] = now;
       done++;
     });
@@ -147,35 +107,21 @@ function insightRequest(body) {
   };
 }
 
-/** 응답 목록(같은 순서). 400은 그 묶음만 null, 전부 400이거나 다른 오류면 멈춘다. */
+/** 응답 목록(같은 순서). 가끔 나는 400은 그 요청만 두 번 더 보낸다. 끝내 400이면 그 묶음만 null, 전부 400이거나 다른 오류면 멈춘다. */
 function dictFetch(requests, label) {
-  var out = UrlFetchApp.fetchAll(requests).map(function (res) {
-    var code = res.getResponseCode();
-    if (code === 200) return JSON.parse(res.getContentText());
-    if (code === 400) return null;
-    if (code === 429) fail('RATE', label + ' 호출 한도에 걸려 멈췄어요. 나중에 이어하기를 눌러 주세요');
-    if (code === 401 || code === 403) fail('KEY', label + ' 키가 틀렸거나 권한이 없습니다');
-    fail('NAVER', label + ' 응답 오류 ' + code);
-  });
-  if (out.every(function (o) { return o === null; })) fail('NAVER_INPUT', label + ' 요청이 모두 거절됐습니다(400)');
-  Utilities.sleep(DICT_PAUSE_MS);
-  return out;
-}
-
-/** 편집기에서 실행하는 접속 확인. 대분류 10개의 기준 키워드로 두 API를 부르고 로그에만 남긴다(시트는 안 고침). */
-function dictPing() {
-  var end = Utilities.formatDate(new Date(Date.now() - 86400000), 'Asia/Seoul', 'yyyy-MM-dd');
-  var start = Utilities.formatDate(new Date(Date.now() - 30 * 86400000), 'Asia/Seoul', 'yyyy-MM-dd');
-  Object.keys(INSIGHT_CATEGORIES).forEach(function (name) {
-    var chunk = { category: name, rows: [{ keyword: '리플' }] };
-    var ref = INSIGHT_CATEGORIES[name].ref;
-    [['검색광고', adRequest([ref])], ['쇼핑인사이트', insightRequest(insightBody(chunk, start, end))]].forEach(function (x) {
-      var res = UrlFetchApp.fetchAll([x[1]])[0];
+  var out = requests.map(function () { return null; });
+  var left = requests.map(function (_, i) { return i; });
+  for (var attempt = 0; attempt < 3 && left.length; attempt++) {
+    left = UrlFetchApp.fetchAll(left.map(function (i) { return requests[i]; })).map(function (res, n) {
       var code = res.getResponseCode();
-      var body = code === 200 ? JSON.parse(res.getContentText()) : null;
-      var got = !body ? res.getContentText().slice(0, 200) : body.keywordList ? ref + ' 검색량 ' + sumVolumes(body.keywordList)[normWord(ref)] : JSON.stringify(sumClicks(body));
-      console.log(name + ' | ' + x[0] + ' ' + code + ' | ' + got);
-    });
-    Utilities.sleep(DICT_PAUSE_MS);
-  });
+      if (code === 200) out[left[n]] = JSON.parse(res.getContentText());
+      else if (code === 429) fail('RATE', label + ' 호출 한도에 걸려 멈췄어요. 나중에 이어하기를 눌러 주세요');
+      else if (code === 401 || code === 403) fail('KEY', label + ' 키가 틀렸거나 권한이 없습니다');
+      else if (code !== 400) fail('NAVER', label + ' 응답 오류 ' + code);
+      return code === 400 ? left[n] : -1;
+    }).filter(function (i) { return i >= 0; });
+    Utilities.sleep(left.length ? 3000 * (attempt + 1) : DICT_PAUSE_MS); // 거절이 있으면 더 쉰다
+  }
+  if (left.length === requests.length) fail('NAVER_INPUT', label + ' 요청이 모두 거절됐습니다(400)');
+  return out;
 }
