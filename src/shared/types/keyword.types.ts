@@ -30,9 +30,13 @@ export interface Candidate {
 /** [키워드, paths 번호, 검색량(30일), 유형, 브랜드 1/0, 쇼핑 클릭 있음 1/0]. 수만 줄이라 이름 없이 주고받는다. */
 export type DictionaryRow = [string, number, number, string, 0 | 1, 0 | 1];
 
+/** [번호, 카테고리 경로, 연결 방법]. 맞는 카테고리를 못 정했으면 null. */
+export type MarketLink = [string, string, string] | null;
+
 export interface DictionaryData {
   paths: string[]; // 스마트스토어 카테고리 경로(예: 식품>농산물>과일>감귤)
   codes: string[]; // paths와 같은 순서의 카테고리번호. 끝 카테고리를 못 정했으면 빈 값
+  markets: { name: string; links: MarketLink[] }[]; // links는 paths와 같은 순서
   rows: DictionaryRow[]; // 검색량 많은 순
 }
 
