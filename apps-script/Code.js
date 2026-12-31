@@ -111,6 +111,13 @@ var ACTIONS = {
   fetch: function (b) {
     return fetchCategories(b.name);
   },
+  dictionary: function (b) {
+    var top = String(b.top || '');
+    if (!INSIGHT_CATEGORIES[top]) fail('INPUT', '대분류를 골라 주세요.');
+    var sh = sheetOf(SHEETS.classify);
+    var n = sh.getLastRow() - 1;
+    return pickDictionary(n > 0 ? sh.getRange(2, 1, n, 10).getValues() : [], top);
+  },
   candidates: function (b) {
     return readRows(SHEETS.candidate)
       .filter(function (r) { return r[0] === b.name; })

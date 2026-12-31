@@ -113,6 +113,21 @@ function indexDictionary(rows) {
   return out;
 }
 
+/** `분류` 탭의 앞 10칸 → 대분류 하나의 키워드(검색량 많은 순). 줄 모양은 keyword.types.ts의 DictionaryRow. */
+function pickDictionary(values, top) {
+  var ids = Object.create(null);
+  var paths = [];
+  var rows = [];
+  values.forEach(function (r) {
+    if (r[1] !== top) return;
+    var path = String(r[2]);
+    if (!(path in ids)) ids[path] = paths.push(path) - 1;
+    rows.push([String(r[0]), ids[path], Number(r[9]) || 0, String(r[5] || '미확인'), r[3] === 'Y' ? 1 : 0, r[8] === '대분류 확인' ? 1 : 0]);
+  });
+  rows.sort(function (a, b) { return b[2] - a[2]; });
+  return { paths: paths, rows: rows };
+}
+
 /** 시작 키워드들의 쇼핑 카테고리 경로. 사전에 없는 것은 빠진다. */
 function seedPaths(seeds, dict) {
   return seeds

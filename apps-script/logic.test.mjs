@@ -7,13 +7,32 @@ import { describe, expect, it } from "vitest";
 const ctx = {};
 vm.runInNewContext(readFileSync(new URL("./logic.js", import.meta.url), "utf8"), ctx);
 const { parseVolume, hasModelCode, classifyBrand, buildCandidates, toHintKeywords, DEFAULT_CHILD_WORDS, checkIdTokenClaims,
-  indexDictionary } =
+  indexDictionary, pickDictionary } =
   ctx;
 
 describe("Apps Script logic", () => {
   it("'< 10'은 5로 본다", () => {
     expect(parseVolume("< 10")).toBe(5);
     expect(parseVolume(1200)).toBe(1200);
+  });
+
+  it("대분류 하나만 골라 검색량 순으로 돌려준다", () => {
+    const row = (k, top, path, volume, brand, status) => [k, top, path, brand, "", "쇼핑형", "불사자", "", status, volume];
+    const out = pickDictionary(
+      [
+        row("한과", "식품", "식품>과자", 500, "N", "클릭없음"),
+        row("의자", "가구/인테리어", "가구/인테리어>의자", 9000, "N", "대분류 확인"),
+        row(1004, "식품", "식품>과일", 800, "Y", "대분류 확인"),
+      ],
+      "식품",
+    );
+    expect(JSON.parse(JSON.stringify(out))).toEqual({
+      paths: ["식품>과자", "식품>과일"],
+      rows: [
+        ["1004", 1, 800, "쇼핑형", 1, 1],
+        ["한과", 0, 500, "쇼핑형", 0, 0],
+      ],
+    });
   });
 
   it("품번은 영문+숫자 3자 이상, 단위는 제외", () => {

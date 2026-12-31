@@ -27,6 +27,14 @@ export interface Candidate {
   selected: boolean;
 }
 
+/** [키워드, paths 번호, 검색량(30일), 유형, 브랜드 1/0, 쇼핑 클릭 있음 1/0]. 수만 줄이라 이름 없이 주고받는다. */
+export type DictionaryRow = [string, number, number, string, 0 | 1, 0 | 1];
+
+export interface DictionaryData {
+  paths: string[]; // 카테고리 경로(예: 식품>농산물>과일)
+  rows: DictionaryRow[]; // 검색량 많은 순
+}
+
 export interface KeywordResult {
   name: string;
   title: string; // 띄어쓰기로 이음
