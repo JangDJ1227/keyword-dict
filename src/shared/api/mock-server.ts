@@ -131,7 +131,7 @@ function makeDictionary(top: string) {
     i % 5 ? 0 : 1,
     i % 7 ? 1 : 0,
   ]);
-  return { paths, rows };
+  return { paths, codes: ["50000001", "50000002", "", "50000004"], rows };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
