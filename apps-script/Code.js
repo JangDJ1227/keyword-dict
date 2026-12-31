@@ -119,7 +119,13 @@ var ACTIONS = {
     if (!INSIGHT_CATEGORIES[top]) fail('INPUT', '대분류를 골라 주세요.');
     var sh = sheetOf(SHEETS.classify);
     var n = sh.getLastRow() - 1;
-    var data = pickDictionary(n > 0 ? sh.getRange(2, 1, n, SHEETS.classify.headers.length).getValues() : [], top);
+    var width = SHEETS.classify.headers.length;
+    var stores = n > 0 ? sh.getRange(2, width, n, 1).getValues() : [];
+    var values = [];
+    rowSpans(stores, top).forEach(function (s) {
+      sh.getRange(s[0] + 2, 1, s[1], width).getValues().forEach(function (r) { values.push(r); });
+    });
+    var data = pickDictionary(values, top);
     data.markets = pickMarkets(SHEETS.market.headers, readRows(SHEETS.market), data.codes);
     return data;
   },
