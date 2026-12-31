@@ -1,4 +1,4 @@
-import type { Candidate, Category, KeywordResult, WordLists } from "@/shared/types";
+import type { Candidate, Category, DictionaryRow, KeywordResult, WordLists } from "@/shared/types";
 
 // 웹앱 주소(VITE_API_URL)가 없을 때 쓰는 브라우저 안 가짜 서버. 실제 서버(apps-script/Code.js)와 같은 action 이름·응답 모양.
 // shortcut: 어린이 단어·브랜드 판정은 서버 로직의 단순판이다. 실제 판정은 apps-script/logic.js가 기준.
@@ -120,6 +120,20 @@ function makeCandidates(cat: Category): { rows: Candidate[]; removedChild: numbe
   return { rows, removedChild };
 }
 
+/** 긴 목록 화면을 볼 수 있게 대분류마다 40,000줄을 만든다. */
+function makeDictionary(top: string) {
+  const paths = ["과일>귤", "과일>사과", "과일", "채소>감자"].map((p) => `${top}>예시>${p}`);
+  const rows = Array.from({ length: 40_000 }, (_, i): DictionaryRow => [
+    `예시키워드${i + 1}`,
+    i % paths.length,
+    400_000 - i * 10,
+    i % 3 ? "쇼핑형" : "검색형",
+    i % 5 ? 0 : 1,
+    i % 7 ? 1 : 0,
+  ]);
+  return { paths, rows };
+}
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function mockServer(body: Body): Promise<Env> {
@@ -158,6 +172,8 @@ export async function mockServer(body: Body): Promise<Env> {
       }
       return { ok: true, data: { count, removedChild, unchecked: 0, noBase: [], failed: [] } };
     }
+    case "dictionary":
+      return { ok: true, data: makeDictionary(String(body.top)) };
     case "candidates":
       return { ok: true, data: state.candidates[name] ?? [] };
     case "saveSelection": {
