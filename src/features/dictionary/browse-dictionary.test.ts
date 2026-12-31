@@ -7,6 +7,7 @@ import { type BrowseFilter, browseRows, childCategories } from "./browse-diction
 const data: DictionaryData = {
   paths: ["식품>농산물>과일>귤", "식품>농산물>과일>사과", "식품>농산물>쌀", "식품>과자/베이커리>강정"],
   codes: ["50002163", "50002165", "50002200", "50002300"],
+  markets: [],
   rows: [
     ["감귤", 0, 900, "쇼핑형", 0, 1],
     ["사과", 1, 800, "미확인", 0, 1],

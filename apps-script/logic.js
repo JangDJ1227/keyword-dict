@@ -132,6 +132,23 @@ function pickDictionary(values, top) {
   return { paths: paths, codes: codes, rows: rows };
 }
 
+/** `마켓연결` 탭 → 마켓마다 {name, links}. links는 codes와 같은 순서의 [번호, 카테고리, 방법]. 못 정한 것은 null. */
+function pickMarkets(headers, rows, codes) {
+  var byCode = Object.create(null);
+  rows.forEach(function (r) { byCode[String(r[0])] = r; });
+  var out = [];
+  for (var c = 2; c < headers.length; c += 3) {
+    out.push({
+      name: headers[c].replace(/ 번호$/, ''),
+      links: codes.map(function (code) {
+        var r = code && byCode[code];
+        return r && r[c] !== '' ? [String(r[c]), String(r[c + 1]), String(r[c + 2])] : null;
+      }),
+    });
+  }
+  return out;
+}
+
 /** 시작 키워드들의 쇼핑 카테고리 경로. 사전에 없는 것은 빠진다. */
 function seedPaths(seeds, dict) {
   return seeds

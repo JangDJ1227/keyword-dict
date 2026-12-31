@@ -1,4 +1,4 @@
-import type { Candidate, Category, DictionaryRow, KeywordResult, WordLists } from "@/shared/types";
+import type { Candidate, Category, DictionaryRow, KeywordResult, MarketLink, WordLists } from "@/shared/types";
 
 // 웹앱 주소(VITE_API_URL)가 없을 때 쓰는 브라우저 안 가짜 서버. 실제 서버(apps-script/Code.js)와 같은 action 이름·응답 모양.
 // shortcut: 어린이 단어·브랜드 판정은 서버 로직의 단순판이다. 실제 판정은 apps-script/logic.js가 기준.
@@ -131,7 +131,11 @@ function makeDictionary(top: string) {
     i % 5 ? 0 : 1,
     i % 7 ? 1 : 0,
   ]);
-  return { paths, codes: ["50000001", "50000002", "", "50000004"], rows };
+  const markets = ["쿠팡", "11번가", "톡스토어", "롯데온", "G마켓", "옥션"].map((name) => ({
+    name,
+    links: [["1001", "예시>과일>귤", "이름 같음"], ["1002", "예시>과일>사과", "비슷함"], null, null] as MarketLink[],
+  }));
+  return { paths, codes: ["50000001", "50000002", "", "50000004"], markets, rows };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));

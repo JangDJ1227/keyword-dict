@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 const ctx = {};
 vm.runInNewContext(readFileSync(new URL("./logic.js", import.meta.url), "utf8"), ctx);
 const { parseVolume, hasModelCode, classifyBrand, buildCandidates, toHintKeywords, DEFAULT_CHILD_WORDS, checkIdTokenClaims,
-  indexDictionary, pickDictionary } =
+  indexDictionary, pickDictionary, pickMarkets } =
   ctx;
 
 describe("Apps Script logic", () => {
@@ -38,6 +38,22 @@ describe("Apps Script logic", () => {
         ["한과", 0, 500, "쇼핑형", 0, 0],
       ],
     });
+  });
+
+  it("카테고리번호로 마켓별 카테고리를 찾고, 없으면 null", () => {
+    const headers = ["카테고리번호", "스마트스토어카테고리", "쿠팡 번호", "쿠팡 카테고리", "쿠팡 방법", "옥션 번호", "옥션 카테고리", "옥션 방법"];
+    const out = pickMarkets(
+      headers,
+      [
+        [50000001, "식품>귤", 59359, "식품>과일>귤", "이름 같음", "", "", "확인 필요"],
+        ["", "", "1", "번호 없는 줄", "비슷함", "1", "x", "비슷함"],
+      ],
+      ["50000009", "50000001", ""],
+    );
+    expect(JSON.parse(JSON.stringify(out))).toEqual([
+      { name: "쿠팡", links: [null, ["59359", "식품>과일>귤", "이름 같음"], null] },
+      { name: "옥션", links: [null, null, null] },
+    ]);
   });
 
   it("품번은 영문+숫자 3자 이상, 단위는 제외", () => {
