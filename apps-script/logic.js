@@ -113,19 +113,23 @@ function indexDictionary(rows) {
   return out;
 }
 
-/** `분류` 탭의 앞 10칸 → 대분류 하나의 키워드(검색량 많은 순). 줄 모양은 keyword.types.ts의 DictionaryRow. */
+/** `분류` 탭 → 대분류 하나의 키워드(검색량 많은 순). 경로는 스마트스토어 것, 없으면 불사자 것. codes는 paths와 같은 순서의 카테고리번호. 줄 모양은 keyword.types.ts의 DictionaryRow. */
 function pickDictionary(values, top) {
   var ids = Object.create(null);
   var paths = [];
+  var codes = [];
   var rows = [];
   values.forEach(function (r) {
-    if (r[1] !== top) return;
-    var path = String(r[2]);
-    if (!(path in ids)) ids[path] = paths.push(path) - 1;
+    var path = String(r[12] || r[2]);
+    if (path.split('>')[0] !== top) return;
+    if (!(path in ids)) {
+      ids[path] = paths.push(path) - 1;
+      codes.push(String(r[11] || ''));
+    }
     rows.push([String(r[0]), ids[path], Number(r[9]) || 0, String(r[5] || '미확인'), r[3] === 'Y' ? 1 : 0, r[8] === '대분류 확인' ? 1 : 0]);
   });
   rows.sort(function (a, b) { return b[2] - a[2]; });
-  return { paths: paths, rows: rows };
+  return { paths: paths, codes: codes, rows: rows };
 }
 
 /** 시작 키워드들의 쇼핑 카테고리 경로. 사전에 없는 것은 빠진다. */

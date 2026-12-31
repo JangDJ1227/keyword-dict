@@ -41,7 +41,7 @@ export const DictionaryBrowser = () => {
       {top === "" ? (
         <StateBox>위에서 대분류를 고르면 그 카테고리의 키워드가 모두 나와요.</StateBox>
       ) : isPending ? (
-        <StateBox>{top} 키워드를 불러오는 중이에요. 처음 한 번은 20초쯤 걸려요.</StateBox>
+        <StateBox>{top} 키워드를 불러오는 중이에요. 처음 한 번은 30초쯤 걸려요.</StateBox>
       ) : isError ? (
         <StateBox tone="error">
           {error instanceof ApiError ? error.message : "키워드를 불러오지 못했습니다."}{" "}
@@ -136,11 +136,12 @@ const CategoryKeywords = ({ data }: { data: DictionaryData }) => {
           <StateBox>조건에 맞는 키워드가 없어요. 검색어·유형·카테고리를 바꿔 주세요.</StateBox>
         ) : (
           // 고른 것이 바뀌면 맨 위부터 다시 본다
-          <KeywordTable key={JSON.stringify([picked, filter])} rows={rows} paths={data.paths} />
+          <KeywordTable key={JSON.stringify([picked, filter])} rows={rows} paths={data.paths} codes={data.codes} />
         )}
         <p className="text-xs text-muted-foreground">
           검색량이 많은 순서예요. 검색량(30일)·세부 카테고리·유형·브랜드는 불사자 자료라 틀릴 수 있어요. 쇼핑 클릭은
-          대분류 안에서 최근 30일 클릭이 있었는지 네이버로 확인한 값이에요.
+          대분류 안에서 최근 30일 클릭이 있었는지 네이버로 확인한 값이에요. 카테고리번호가 -이면 끝 카테고리를 정하지
+          못한 키워드예요. 상품을 등록하기 전에 카테고리 이름이 맞는지 확인해 주세요.
         </p>
       </CardContent>
     </Card>
@@ -151,7 +152,7 @@ const ROW_PX = 36;
 const WINDOW = 80; // 한 번에 그리는 줄 수(표 높이보다 넉넉하게)
 
 /** 4만 줄도 멈추지 않게 보이는 부분만 그린다. 스크롤로 끝까지 볼 수 있다. */
-const KeywordTable = ({ rows, paths }: { rows: DictionaryRow[]; paths: string[] }) => {
+const KeywordTable = ({ rows, paths, codes }: { rows: DictionaryRow[] } & Pick<DictionaryData, "paths" | "codes">) => {
   const [first, setFirst] = useState(0);
   const start = Math.max(0, Math.min(first - 20, rows.length - WINDOW));
   const shown = rows.slice(start, start + WINDOW);
@@ -173,7 +174,8 @@ const KeywordTable = ({ rows, paths }: { rows: DictionaryRow[]; paths: string[] 
             <TableHead>유형</TableHead>
             <TableHead>브랜드</TableHead>
             <TableHead>쇼핑 클릭</TableHead>
-            <TableHead>세부 카테고리</TableHead>
+            <TableHead>카테고리번호</TableHead>
+            <TableHead>스마트스토어 카테고리</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -185,6 +187,7 @@ const KeywordTable = ({ rows, paths }: { rows: DictionaryRow[]; paths: string[] 
               <TableCell className="py-0 whitespace-nowrap">{type}</TableCell>
               <TableCell className="py-0 whitespace-nowrap">{brand ? "브랜드" : "-"}</TableCell>
               <TableCell className="py-0 whitespace-nowrap">{clicked ? "있음" : "없음"}</TableCell>
+              <TableCell className="py-0 whitespace-nowrap tabular-nums">{codes[pathIndex] || "-"}</TableCell>
               <TableCell className="py-0 whitespace-nowrap">
                 {paths[pathIndex].split(">").slice(1).join(" > ")}
               </TableCell>
