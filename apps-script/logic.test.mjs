@@ -179,7 +179,7 @@ describe("분류 사전으로 후보 거르기", () => {
 
   it("쇼핑형을 먼저 체크하고 모자라면 검색량 많은 나머지로 채운다", () => {
     const words = [["큰검색", "검색형"], ["중간", "미확인"], ["쇼핑", "쇼핑형"], ["작은쇼핑", "쇼핑형"]];
-    const mixed = indexDictionary(words.map(([k, type]) => [k, "", chair, "N", "", type, "불사자"]));
+    const mixed = indexDictionary(words.map(([k, type]) => [k, "", chair, "N", "", type, "불사자"]), words.map(() => [""]));
     const run = (count) =>
       pick(
         buildCandidates(
