@@ -14,6 +14,10 @@ describe("toCategory", () => {
   });
 
   it("같은 이름은 막는다", () => {
-    expect(toCategory(draft, ["캠핑의자"])).toBe("같은 이름의 카테고리가 이미 있어요.");
+    expect(toCategory(draft, ["캠핑의자"])).toContain("캠핑의자 카테고리가 이미 있어요.");
+  });
+
+  it("이름을 비우면 첫 키워드를 이름으로 쓴다", () => {
+    expect(toCategory({ ...draft, name: " " }, [])).toMatchObject({ name: "캠핑의자" });
   });
 });

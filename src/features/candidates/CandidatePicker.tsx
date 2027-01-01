@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { toast } from "sonner";
 
@@ -20,61 +20,40 @@ import {
   type VolumeBasis,
   defaultFilter,
   filterCandidates,
+  isShopping,
   parseNumberInput,
 } from "./filter-candidates";
 import { useCandidates, useSaveSelection } from "./useCandidates";
 
-interface CategoryOption {
-  name: string;
-  count: number;
-}
-
 const BRAND_KINDS = ["브랜드명", "브랜드상품", "품번", "브랜드의심"] as const;
 const BRAND_LABEL = { 브랜드명: "브랜드명", 브랜드상품: "브랜드 상품", 품번: "품번", 브랜드의심: "브랜드 의심" };
 
-/** 카테고리를 골라 후보를 거르고 체크한다. */
-export const CandidatePicker = ({ categories }: { categories: CategoryOption[] }) => {
-  const [name, setName] = useState(categories[0]?.name ?? "");
+interface Props {
+  name: string;
+  target: number;
+  onDirtyChange: (dirty: boolean) => void; // 저장 안 한 체크가 생기거나 없어질 때
+}
+
+/** 한 카테고리의 후보를 거르고 체크한다. */
+export const CandidatePicker = ({ name, target, onDirtyChange }: Props) => {
   const { data, isPending, isError, error, refetch, dataUpdatedAt } = useCandidates(name);
-  const target = categories.find((c) => c.name === name)?.count ?? 10;
 
-  if (categories.length === 0)
-    return <StateBox>카테고리가 없어요. 카테고리 화면에서 먼저 추가하고 [가져오기]를 눌러 주세요.</StateBox>;
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <label htmlFor="cand-cat" className="text-sm text-muted-foreground">
-          카테고리
-        </label>
-        <NativeSelect id="cand-cat" value={name} onChange={(e) => setName(e.target.value)}>
-          {categories.map((c) => (
-            <NativeSelectOption key={c.name} value={c.name}>
-              {c.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </div>
-      {isPending ? (
-        <StateBox>{name} 후보를 불러오는 중이에요.</StateBox>
-      ) : isError ? (
-        <StateBox tone="error">
-          {error instanceof ApiError ? error.message : "후보를 불러오지 못했습니다."}{" "}
-          <Button variant="link" onClick={() => void refetch()}>
-            다시 시도
-          </Button>
-        </StateBox>
-      ) : data.length === 0 ? (
-        <StateBox>아직 후보가 없어요. 카테고리 화면에서 {name}의 [가져오기]를 눌러 주세요.</StateBox>
-      ) : (
-        // 새로 가져오면 체크 상태를 서버 값으로 다시 시작한다
-        <CandidateBoard key={`${name}-${dataUpdatedAt}`} name={name} rows={data} target={target} />
-      )}
-    </div>
-  );
+  if (isPending) return <StateBox>{name} 후보를 불러오는 중이에요.</StateBox>;
+  if (isError)
+    return (
+      <StateBox tone="error">
+        {error instanceof ApiError ? error.message : "후보를 불러오지 못했습니다."}{" "}
+        <Button variant="link" onClick={() => void refetch()}>
+          다시 시도
+        </Button>
+      </StateBox>
+    );
+  if (data.length === 0) return <StateBox>아직 후보가 없어요. 위에서 {name}의 [다시 가져오기]를 눌러 주세요.</StateBox>;
+  // 새로 가져오면 체크 상태를 서버 값으로 다시 시작한다
+  return <CandidateBoard key={dataUpdatedAt} name={name} rows={data} target={target} onDirtyChange={onDirtyChange} />;
 };
 
-const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[]; target: number }) => {
+const CandidateBoard = ({ name, rows, target, onDirtyChange }: Props & { rows: Candidate[] }) => {
   const [picked, setPicked] = useState(() => new Set(rows.filter((r) => r.selected).map((r) => r.keyword)));
   const [filter, setFilter] = useState<CandidateFilter>(defaultFilter);
   const [minText, setMinText] = useState("");
@@ -87,6 +66,12 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
   const over = picked.size > target;
   const title = titleEdit ?? toTitleText(pickedKeywords);
   const basisLabel = BASIS_LABEL[filter.basis];
+  const dirty = titleEdit !== null || rows.some((r) => r.selected !== picked.has(r.keyword));
+
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
 
   const toggle = (keyword: string) =>
     setPicked((prev) => {
@@ -113,7 +98,7 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
 
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[1fr_24rem]">
-      <Card>
+      <Card className="min-w-0">
         <CardContent className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             {BRAND_KINDS.map((kind) => (
@@ -133,6 +118,14 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
                 onChange={(e) => setFilter({ ...filter, showMisfit: e.target.checked })}
               />
               관련 없는 키워드 포함
+            </label>
+            <label className="flex items-center gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-sm">
+              <input
+                type="checkbox"
+                checked={filter.shoppingFirst}
+                onChange={(e) => setFilter({ ...filter, shoppingFirst: e.target.checked })}
+              />
+              쇼핑형 먼저
             </label>
             <span className="ml-auto text-sm text-muted-foreground tabular-nums" aria-live="polite">
               표시 {formatNumber(visible.length)}개 · 고른 개수{" "}
@@ -251,7 +244,15 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
                       )}
                     </TableCell>
                     <TableCell title={r.path}>{r.path.split(">").pop() || "-"}</TableCell>
-                    <TableCell>{r.type || "-"}</TableCell>
+                    <TableCell>
+                      {isShopping(r) ? (
+                        <Badge variant="outline" className="border-primary bg-accent text-accent-foreground">
+                          {r.type}
+                        </Badge>
+                      ) : (
+                        r.type || "-"
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -260,7 +261,8 @@ const CandidateBoard = ({ name, rows, target }: { name: string; rows: Candidate[
           <p className="text-xs text-muted-foreground">
             검색·숫자 필터는 보기만 줄여요. 검색량 필터는 위에서 고른 기준(합계·PC·모바일)에 적용돼요. 숨겨진 키워드도
             고른 상태는 그대로예요. 검색량 10 미만은 5로 계산해요. 쇼핑 분류와 브랜드 의심은 불사자 자료라 틀릴 수
-            있어요. 미확인은 분류 사전에 없는 키워드예요.
+            있어요. 미확인은 분류 사전에 없는 키워드예요. 가져올 때 쇼핑형부터 자동으로 고르고, 모자라면 나머지에서
+            채워요.
           </p>
         </CardContent>
       </Card>

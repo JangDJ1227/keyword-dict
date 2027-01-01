@@ -106,6 +106,19 @@ it("API HUB 키가 없으면 개발자센터 주소와 키를 쓴다", () => {
   expect(hub.headers["X-NCP-APIGW-API-KEY"]).toBe("d");
 });
 
+it("시트 줄이 모자라면 지우기 전에 늘린다", () => {
+  const log = [];
+  const ctx = load({});
+  ctx.sheetOf = () => ({
+    getLastRow: () => 2,
+    getMaxRows: () => 3,
+    insertRowsAfter: (at, n) => log.push(`${at} 뒤에 ${n}줄`),
+    getRange: () => ({ clearContent: () => log.push("지움"), setValues: () => log.push("씀") }),
+  });
+  ctx.writeAll({ headers: ["a"] }, [["1"], ["2"], ["3"], ["4"]]);
+  expect(log).toEqual(["3 뒤에 2줄", "지움", "씀"]);
+});
+
 it("가져오기가 분류 탭의 값을 후보 탭에 쓰고 화면으로 그대로 돌려준다", () => {
   const tabs = {
     카테고리: [["캠핑의자", "캠핑의자", 10, "", "", ""], ["없는것", "없는말", 10, "", "", ""]],
@@ -117,6 +130,7 @@ it("가져오기가 분류 탭의 값을 후보 탭에 쓰고 화면으로 그�
   };
   const sheet = (rows) => ({
     getLastRow: () => rows.length + 1,
+    getMaxRows: () => 1000,
     getRange: (row, col, n = 1, w = 1) => ({
       getValue: () => "머리글",
       getValues: () => rows.slice(row - 2, row - 2 + n).map((r) => Array.from({ length: w }, (_, i) => r[col - 1 + i] ?? "")),

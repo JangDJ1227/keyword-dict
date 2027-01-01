@@ -23,7 +23,7 @@ export const ResultList = () => {
       </StateBox>
     );
   if (data.length === 0)
-    return <StateBox>아직 저장한 결과가 없어요. 후보 고르기 화면에서 키워드를 고르고 [저장]을 눌러 주세요.</StateBox>;
+    return <StateBox>아직 저장한 결과가 없어요. 키워드 고르기 화면에서 키워드를 고르고 [저장]을 눌러 주세요.</StateBox>;
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">

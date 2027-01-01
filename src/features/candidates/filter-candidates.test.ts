@@ -41,6 +41,17 @@ describe("filterCandidates", () => {
     expect(names(filterCandidates(rows, { ...defaultFilter, comp: "높음" }))).toEqual(["캠핑의자"]);
   });
 
+  it("쇼핑형을 먼저 두고, 그 안에서는 받은 순서를 지킨다. 끄면 원래 순서", () => {
+    const mixed = [
+      row("검색", 300, { type: "검색형" }),
+      row("쇼핑1", 200, { type: "쇼핑형(불사자)" }),
+      row("모름", 150),
+      row("쇼핑2", 100, { type: "쇼핑형" }),
+    ];
+    expect(names(filterCandidates(mixed, defaultFilter))).toEqual(["쇼핑1", "쇼핑2", "검색", "모름"]);
+    expect(names(filterCandidates(mixed, { ...defaultFilter, shoppingFirst: false }))).toEqual(names(mixed));
+  });
+
   it("브랜드 종류를 켜면 그 종류만 보인다", () => {
     const f = {
       ...defaultFilter,

@@ -177,6 +177,20 @@ describe("분류 사전으로 후보 거르기", () => {
     expect(out.hasBase).toBe(true);
   });
 
+  it("쇼핑형을 먼저 체크하고 모자라면 검색량 많은 나머지로 채운다", () => {
+    const words = [["큰검색", "검색형"], ["중간", "미확인"], ["쇼핑", "쇼핑형"], ["작은쇼핑", "쇼핑형"]];
+    const mixed = indexDictionary(words.map(([k, type]) => [k, "", chair, "N", "", type, "불사자"]));
+    const run = (count) =>
+      pick(
+        buildCandidates(
+          words.map(([k], i) => ({ relKeyword: k, monthlyPcQcCnt: 1000 - i, monthlyMobileQcCnt: 0 })),
+          { child: [], brand: [], count, seeds: ["쇼핑"], dict: mixed },
+        ),
+      );
+    expect(run(2)).toEqual(["쇼핑", "작은쇼핑"]);
+    expect(run(3)).toEqual(["큰검색", "쇼핑", "작은쇼핑"]);
+  });
+
   it("카테고리 이름과 같은 말과 시작 키워드는 브랜드로 의심하지 않는다", () => {
     expect(pick(build(["딸기", "설향딸기"], ["딸기"]))).toEqual(["딸기"]);
     expect(pick(build(["딸기", "설향딸기"], ["설향딸기"]))).toEqual(["딸기", "설향딸기"]);
