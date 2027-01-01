@@ -53,7 +53,7 @@ function classifyBrand(keyword, brandList) {
 /**
  * 네이버 keywordList → 후보 줄.
  * 어린이 단어·추가 제외어가 든 키워드는 빼고, 브랜드 종류를 붙이고, 합계 순으로 정렬한 뒤
- * 분류 사전(dict)으로 쇼핑 분류·유형·관련 여부를 채워, 적합하고 브랜드가 아닌 것을 쇼핑형부터 count개 자동 체크한다.
+ * 분류 사전(dict)으로 쇼핑 분류·유형·관련 여부를 채워, 적합하고 브랜드가 아닌 쇼핑형만 count개까지 자동 체크한다.
  */
 function buildCandidates(keywordList, opts) {
   var exclude = (opts.child || []).concat(opts.extraExclude || []);
@@ -97,12 +97,12 @@ function isShoppingType(type) {
   return type.indexOf('쇼핑형') === 0;
 }
 
-/** 합계 순으로 정렬된 줄에서 적합하고 브랜드가 아닌 것을 쇼핑형부터 고르고, 모자라면 나머지로 count개까지 채운다. */
+/** 합계 순으로 정렬된 줄에서 적합하고 브랜드가 아닌 쇼핑형만 count개까지 고른다. 모자라도 다른 유형으로 채우지 않는다. */
 function applySelection(rows, count) {
-  var ok = rows.filter(function (r) { return r.brand === '' && r.fit === '적합'; });
-  var shopping = ok.filter(function (r) { return isShoppingType(r.type); });
-  var others = ok.filter(function (r) { return !isShoppingType(r.type); });
-  shopping.concat(others).slice(0, count).forEach(function (r) { r.selected = true; });
+  rows
+    .filter(function (r) { return r.brand === '' && r.fit === '적합' && isShoppingType(r.type); })
+    .slice(0, count)
+    .forEach(function (r) { r.selected = true; });
 }
 
 // ---- 분류 사전으로 관련 여부·브랜드 판별 ----

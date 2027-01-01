@@ -92,7 +92,7 @@ describe("Apps Script logic", () => {
     expect(classifyBrand("캠핑의자", list)).toBe("");
   });
 
-  it("어린이 단어를 빼고, 브랜드 아닌 상위 N개를 체크한다", () => {
+  it("어린이 단어를 빼고, 브랜드 아닌 쇼핑형 상위 N개를 체크한다", () => {
     const list = [
       { relKeyword: "캠핑의자", monthlyPcQcCnt: 100, monthlyMobileQcCnt: 900, compIdx: "높음" },
       { relKeyword: "키즈캠핑의자", monthlyPcQcCnt: 50, monthlyMobileQcCnt: 500, compIdx: "중간" },
@@ -106,7 +106,7 @@ describe("Apps Script logic", () => {
       brand: [{ word: "헬리녹스", kind: "브랜드명" }],
       count: 2,
       seeds: ["캠핑의자"],
-      dict: indexDictionary(["캠핑의자", "헬리녹스의자", "경량의자", "릴렉스체어"].map((k) => [k, "", "캠핑의자", "N"]), [[""], [""], [""], [""]]),
+      dict: indexDictionary(["캠핑의자", "헬리녹스의자", "경량의자", "릴렉스체어"].map((k) => [k, "", "캠핑의자", "N", "", "쇼핑형"]), [[""], [""], [""], [""]]),
     });
     expect(out.removedChild).toBe(1);
     expect(out.rows.map((r) => r.keyword)).toEqual(["캠핑의자", "헬리녹스의자", "릴렉스체어", "경량의자"]);
@@ -177,7 +177,7 @@ describe("분류 사전으로 후보 거르기", () => {
     expect(out.hasBase).toBe(true);
   });
 
-  it("쇼핑형을 먼저 체크하고 모자라면 검색량 많은 나머지로 채운다", () => {
+  it("쇼핑형만 정한 개수까지 체크하고, 모자라도 다른 유형으로 채우지 않는다", () => {
     const words = [["큰검색", "검색형"], ["중간", "미확인"], ["쇼핑", "쇼핑형"], ["작은쇼핑", "쇼핑형"]];
     const mixed = indexDictionary(words.map(([k, type]) => [k, "", chair, "N", "", type, "불사자"]), words.map(() => [""]));
     const run = (count) =>
@@ -187,8 +187,8 @@ describe("분류 사전으로 후보 거르기", () => {
           { child: [], brand: [], count, seeds: ["쇼핑"], dict: mixed },
         ),
       );
-    expect(run(2)).toEqual(["쇼핑", "작은쇼핑"]);
-    expect(run(3)).toEqual(["큰검색", "쇼핑", "작은쇼핑"]);
+    expect(run(1)).toEqual(["쇼핑"]);
+    expect(run(3)).toEqual(["쇼핑", "작은쇼핑"]);
   });
 
   it("카테고리 이름과 같은 말과 시작 키워드는 브랜드로 의심하지 않는다", () => {

@@ -114,8 +114,7 @@ function makeCandidates(cat: Category): { rows: Candidate[]; removedChild: numbe
     }
   rows.sort((a, b) => b.total - a.total);
   rows
-    .filter((r) => r.brand === "" && r.fit === "적합")
-    .sort((a, b) => Number(b.type === "쇼핑형") - Number(a.type === "쇼핑형")) // 쇼핑형부터
+    .filter((r) => r.brand === "" && r.fit === "적합" && r.type === "쇼핑형")
     .slice(0, cat.count)
     .forEach((r) => (r.selected = true));
   return { rows, removedChild };
