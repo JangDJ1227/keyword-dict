@@ -106,7 +106,7 @@ describe("Apps Script logic", () => {
       brand: [{ word: "헬리녹스", kind: "브랜드명" }],
       count: 2,
       seeds: ["캠핑의자"],
-      dict: indexDictionary(["캠핑의자", "헬리녹스의자", "경량의자", "릴렉스체어"].map((k) => [k, "", "캠핑의자", "N"])),
+      dict: indexDictionary(["캠핑의자", "헬리녹스의자", "경량의자", "릴렉스체어"].map((k) => [k, "", "캠핑의자", "N"]), [[""], [""], [""], [""]]),
     });
     expect(out.removedChild).toBe(1);
     expect(out.rows.map((r) => r.keyword)).toEqual(["캠핑의자", "헬리녹스의자", "릴렉스체어", "경량의자"]);
@@ -156,7 +156,11 @@ describe("분류 사전으로 후보 거르기", () => {
     ["화목난로", "디지털/가전", "디지털/가전>계절가전>히터>연탄/화목난로", "N", "", "쇼핑형", "네이버"],
     ["딸기", "식품", "식품>농산물>과일>딸기", "Y", "", "쇼핑형", "네이버"],
     ["설향딸기", "식품", "식품>농산물>과일>딸기", "Y", "", "쇼핑형", "네이버"],
-  ]);
+  ], Array(6).fill([""]));
+  it("카테고리는 스마트스토어 것을 먼저 쓴다", () => {
+    const d = indexDictionary([["니트", "", "옛 분류"], ["조끼", "", "옛 분류"]], [["스마트스토어 분류"], [""]]);
+    expect([d["니트"].path, d["조끼"].path]).toEqual(["스마트스토어 분류", "옛 분류"]);
+  });
   const build = (keywords, seeds) =>
     buildCandidates(
       keywords.map((k, i) => ({ relKeyword: k, monthlyPcQcCnt: 1000 - i, monthlyMobileQcCnt: 0, compIdx: "낮음" })),

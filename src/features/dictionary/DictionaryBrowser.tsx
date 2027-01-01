@@ -168,12 +168,25 @@ const CategoryKeywords = ({ top, groups }: { top: string; groups: DictionaryGrou
           // 고른 것이 바뀌면 맨 위부터 다시 본다
           <KeywordTable key={JSON.stringify([picked, filter])} rows={rows} data={data} />
         )}
-        <p className="text-xs text-muted-foreground">
-          검색량이 많은 순서예요. 검색량(30일)·세부 카테고리·유형·브랜드는 불사자 자료라 틀릴 수 있어요. 쇼핑 클릭은
-          대분류 안에서 최근 30일 클릭이 있었는지 네이버로 확인한 값이에요. 카테고리번호가 -이면 끝 카테고리를 정하지
-          못한 키워드예요. 마켓 번호 옆의 (확인)은 이름이 비슷해서 연결한 것이라 10개 중 1개쯤 틀릴 수 있어요. 상품을
-          등록하기 전에 카테고리 이름이 맞는지 확인해 주세요.
-        </p>
+        <details className="text-sm text-muted-foreground" open>
+          <summary className="cursor-pointer font-medium text-foreground">표 읽는 법</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li>
+              유형: 찾는 사람의 목적이에요. 쇼핑형은 물건을 사려는 검색, 검색형은 정보를 찾는 검색, 미확인은 아직
+              판단하지 못한 키워드예요.
+            </li>
+            <li>
+              쇼핑 클릭: 최근 30일 동안 이 대분류의 네이버 쇼핑 상품이 클릭된 적이 있는지 네이버로 확인한 값이에요.
+            </li>
+            <li>카테고리: 스마트스토어 카테고리가 기준이고, 마켓 6곳은 그 카테고리에서 연결했어요.</li>
+            <li>
+              마켓 번호 옆 표시: 표시가 없으면 이름이 같거나 직접 연결한 것, (비슷함)은 이름이 비슷해 연결한 것,
+              (추정)은 꼭 맞는 곳이 없어 가장 가까운 곳으로 채운 것이에요. (비슷함)과 (추정)은 상품을 등록하기 전에
+              확인해 주세요.
+            </li>
+            <li>검색량이 많은 순서예요. 검색량(30일)·유형·브랜드는 불사자 자료라 틀릴 수 있어요.</li>
+          </ul>
+        </details>
       </CardContent>
     </Card>
   );
@@ -187,7 +200,7 @@ const MarketCell = ({ link }: { link: MarketLink }) => {
     <TableCell className="py-0 text-xs leading-4 whitespace-nowrap" title={path.split(">").join(" > ")}>
       <div className="tabular-nums">
         {code}
-        {method === "비슷함" && " (확인)"}
+        {(method === "비슷함" || method === "추정") && ` (${method})`}
       </div>
       <div className="text-muted-foreground">{path.split(">").slice(-2).join(" > ")}</div>
     </TableCell>

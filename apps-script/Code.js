@@ -220,7 +220,8 @@ function failIndex() {
 function readClassified() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEETS.classify.name);
   var n = sh ? sh.getLastRow() - 1 : 0;
-  return indexDictionary(n > 0 ? sh.getRange(2, 1, n, 7).getValues() : []);
+  if (n < 1) return indexDictionary([], []);
+  return indexDictionary(sh.getRange(2, 1, n, 7).getValues(), sh.getRange(2, 13, n, 1).getValues());
 }
 
 // ---- 시트 읽기·쓰기 ----

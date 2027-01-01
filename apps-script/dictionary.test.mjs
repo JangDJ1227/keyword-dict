@@ -119,7 +119,7 @@ it("가져오기가 분류 탭의 값을 후보 탭에 쓰고 화면으로 그�
     getLastRow: () => rows.length + 1,
     getRange: (row, col, n = 1, w = 1) => ({
       getValue: () => "머리글",
-      getValues: () => rows.slice(row - 2, row - 2 + n).map((r) => Array.from({ length: w }, (_, i) => r[i] ?? "")),
+      getValues: () => rows.slice(row - 2, row - 2 + n).map((r) => Array.from({ length: w }, (_, i) => r[col - 1 + i] ?? "")),
       clearContent: () => rows.splice(0),
       setValues: (v) => v.forEach((r, i) => (rows[row - 2 + i] = [...r])),
     }),

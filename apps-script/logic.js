@@ -103,12 +103,12 @@ function applySelection(rows, count) {
 
 // ---- 분류 사전으로 관련 여부·브랜드 판별 ----
 
-/** `분류` 탭의 앞 7칸 → {키워드: {path, brand, type}}. type은 판정 근거를 함께 적는다(예: "쇼핑형(불사자)"). */
-function indexDictionary(rows) {
+/** `분류` 탭의 앞 7칸과 스마트스토어카테고리 칸(없으면 불사자 것) → {키워드: {path, brand, type}}. type은 판정 근거를 함께 적는다(예: "쇼핑형(불사자)"). */
+function indexDictionary(rows, storePaths) {
   var out = Object.create(null);
-  rows.forEach(function (r) {
+  rows.forEach(function (r, i) {
     var type = String(r[5] || '미확인');
-    out[normWord(r[0])] = { path: String(r[2]), brand: r[3] === 'Y', type: type !== '미확인' && r[6] === '불사자' ? type + '(불사자)' : type };
+    out[normWord(r[0])] = { path: String(storePaths[i][0] || r[2]), brand: r[3] === 'Y', type: type !== '미확인' && r[6] === '불사자' ? type + '(불사자)' : type };
   });
   return out;
 }
