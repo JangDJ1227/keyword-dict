@@ -14,7 +14,7 @@ function onOpen() {
     { name: '1. 시험 100개 조회', functionName: 'dictTrial' },
     { name: '2. 시험 채점', functionName: 'dictCalibrate' },
     { name: '3. 전체 검증 이어하기', functionName: 'dictVerify' },
-    { name: '4. 정렬하고 목차 만들기', functionName: 'dictSort' },
+    { name: '정렬하고 목차 만들기', functionName: 'dictSort' },
   ]);
 }
 
