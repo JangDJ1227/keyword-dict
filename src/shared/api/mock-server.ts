@@ -92,7 +92,8 @@ function makeCandidates(cat: Category): { rows: Candidate[]; removedChild: numbe
       const h = hash(keyword);
       const pc = suf === "" ? 18_200 : (h % 60) * 90 + 5;
       const mobile = suf === "" ? 96_400 : (h % 97) * 410 + 5;
-      const fit = /500ml/i.test(keyword) ? "부적합" : "적합"; // 서버는 분류 사전의 쇼핑 분류로 판별한다
+      const unlisted = suf === "가성비"; // 사전에 없는 키워드 보기
+      const fit = unlisted ? "미확인" : /500ml/i.test(keyword) ? "부적합" : "적합"; // 서버는 분류 사전의 쇼핑 분류로 판별한다
       const brandHit = state.lists.brand.find((b) => norm(keyword).includes(norm(b.word)));
       const brand = brandHit
         ? brandHit.kind
@@ -107,8 +108,8 @@ function makeCandidates(cat: Category): { rows: Candidate[]; removedChild: numbe
         comp: (["낮음", "중간", "높음"] as const)[h % 3],
         brand,
         fit,
-        path: fit === "적합" ? `예시>${cat.name}` : "예시>다른 분류",
-        type: (["쇼핑형", "검색형", "미확인"] as const)[h % 3],
+        path: unlisted ? "" : fit === "적합" ? `예시>${cat.name}` : "예시>다른 분류",
+        type: unlisted ? "" : (["쇼핑형", "검색형", "미확인"] as const)[h % 3],
         selected: false,
       });
     }
