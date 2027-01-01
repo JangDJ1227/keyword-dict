@@ -60,6 +60,16 @@ describe("filterCandidates", () => {
     expect(names(filterCandidates(rows, f))).toContain("의자 NB530");
     expect(names(filterCandidates(rows, f))).not.toContain("헬리녹스체어원");
   });
+
+  it("사전에 없는 키워드는 기본으로 보이고, 끄면 숨긴다. 유형이 미확인인 것은 남긴다", () => {
+    const mixed = [
+      row("캠핑의자", 300, { type: "쇼핑형", path: "캠핑>캠핑의자" }),
+      row("부산놀거리", 200, { fit: "미확인" }),
+      row("경량의자", 100, { type: "미확인", path: "캠핑>캠핑의자" }),
+    ];
+    expect(names(filterCandidates(mixed, defaultFilter))).toContain("부산놀거리");
+    expect(names(filterCandidates(mixed, { ...defaultFilter, showUnlisted: false }))).toEqual(["캠핑의자", "경량의자"]);
+  });
 });
 
 describe("parseNumberInput", () => {
