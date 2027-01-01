@@ -1,4 +1,12 @@
-import type { Candidate, Category, DictionaryRow, KeywordResult, MarketLink, WordLists } from "@/shared/types";
+import type {
+  AiKeyword,
+  Candidate,
+  Category,
+  DictionaryRow,
+  KeywordResult,
+  MarketLink,
+  WordLists,
+} from "@/shared/types";
 
 // 웹앱 주소(VITE_API_URL)가 없을 때 쓰는 브라우저 안 가짜 서버. 실제 서버(apps-script/Code.js)와 같은 action 이름·응답 모양.
 // shortcut: 어린이 단어·브랜드 판정은 서버 로직의 단순판이다. 실제 판정은 apps-script/logic.js가 기준.
@@ -146,6 +154,36 @@ function makeDictionary(top: string, mids: string[]) {
   return { paths, codes: mids.flatMap(() => ["50000001", "50000002", "", "50000004"]), markets, rows };
 }
 
+/** 유형별 표시, 아주 긴 키워드를 한 번에 볼 수 있는 가짜 상담 표. */
+const AI_KEYWORDS = (
+  [
+    ["예시텀블러", "쇼핑형", 11_110, 55_550, "높음", "예시 대분류>예시 주방>예시 컵>예시 텀블러"],
+    ["예시 손잡이텀블러", "쇼핑형", 1_230, 4_560, "중간", "예시 대분류>예시 주방>예시 컵>예시 텀블러"],
+    ["예시 대용량텀블러", "쇼핑형(불사자)", 980, 7_650, "낮음", "예시 대분류>예시 주방>예시 컵>예시 텀블러"],
+    ["예시 텀블러세척법", "검색형(불사자)", 320, 2_220, "낮음", "예시 대분류>예시 주방>예시 세척용품"],
+    ["예시 차량용텀블러", "미확인", 150, 1_010, "중간", "예시 대분류>예시 주방>예시 컵"],
+    ["예시 새로나온컵", "사전에 없음", 5, 40, "", ""],
+    [
+      "예시로만든아주아주긴손잡이달린대용량스테인리스보온보냉텀블러세트",
+      "쇼핑형",
+      5,
+      5,
+      "낮음",
+      "예시 대분류>예시 주방",
+    ],
+  ] as const
+).map(([keyword, type, pc, mobile, competition, category]): AiKeyword => ({
+  keyword,
+  type,
+  pc,
+  mobile,
+  competition,
+  category,
+}));
+
+let hubUsed = 14;
+const hub = () => ({ used: hubUsed, limit: 500 });
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function mockServer(body: Body): Promise<Env> {
@@ -211,6 +249,30 @@ export async function mockServer(body: Body): Promise<Env> {
     case "saveLists":
       state.lists = body.lists as WordLists;
       return { ok: true, data: null };
+    case "aiHub":
+      return { ok: true, data: hub() };
+    case "aiVolumes":
+      await wait(800);
+      return {
+        ok: true,
+        data: {
+          rows: AI_KEYWORDS.map(({ keyword, pc, mobile, competition }) => ({ keyword, pc, mobile, competition })),
+        },
+      };
+    case "aiDetails": {
+      await wait(1200);
+      hubUsed += 8;
+      const asked = (body.rows as { keyword: string }[]).map((r) => r.keyword);
+      const rows = AI_KEYWORDS.filter((k) => asked.includes(k.keyword));
+      return {
+        ok: true,
+        data: {
+          rows: rows.map(({ keyword, type, category }) => ({ keyword, type, category })),
+          hub: hub(),
+          notice: "",
+        },
+      };
+    }
     default:
       return { ok: false, code: "ACTION", error: `알 수 없는 요청: ${body.action}` };
   }

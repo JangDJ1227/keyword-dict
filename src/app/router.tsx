@@ -6,6 +6,7 @@ import { AppLayout } from "./layouts/AppLayout";
 
 const KeywordsPage = lazy(() => import("@/pages/keywords/KeywordsPage"));
 const DictionaryPage = lazy(() => import("@/pages/dictionary/DictionaryPage"));
+const ChatPage = lazy(() => import("@/pages/chat/ChatPage"));
 const ResultsPage = lazy(() => import("@/pages/results/ResultsPage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
 
@@ -17,6 +18,7 @@ const router = createHashRouter([
       { path: "/", element: <KeywordsPage /> },
       { path: "/dictionary", element: <DictionaryPage /> },
       { path: "/candidates", element: <Navigate to="/" replace /> },
+      { path: "/chat", element: <ChatPage /> },
       { path: "/results", element: <ResultsPage /> },
       { path: "/settings", element: <SettingsPage /> },
     ],

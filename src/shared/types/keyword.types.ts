@@ -77,3 +77,40 @@ export interface Status {
   mock: boolean;
   hasKeys: boolean;
 }
+
+/** 이번 달 상담 몫의 네이버 조회 수와 한도. */
+export interface HubUsage {
+  used: number;
+  limit: number;
+}
+
+export interface VolumeRow {
+  keyword: string;
+  pc: number;
+  mobile: number;
+  competition: string;
+}
+
+export interface KeywordDetails {
+  rows: { keyword: string; type: string; category: string }[];
+  hub: HubUsage;
+  notice: string; // 일부 유형을 확인하지 못했을 때의 까닭
+}
+
+/** 상담 답에 딸린 표 한 줄. type은 쇼핑형·검색형(뒤에 "(불사자)"가 붙기도 함)·미확인·사전에 없음. */
+export interface AiKeyword extends VolumeRow {
+  type: string;
+  category: string;
+}
+
+export interface AiModel {
+  id: string;
+  label: string;
+}
+
+/** 이 PC 도우미(tools/ai-helper.py)의 상태. */
+export interface HelperStatus {
+  installed: boolean;
+  connected: boolean;
+  models: AiModel[];
+}
