@@ -14,6 +14,7 @@ function onOpen() {
     { name: '1. 시험 100개 조회', functionName: 'dictTrial' },
     { name: '2. 시험 채점', functionName: 'dictCalibrate' },
     { name: '3. 전체 검증 이어하기', functionName: 'dictVerify' },
+    { name: '정렬하고 목차 만들기', functionName: 'dictSort' },
   ]);
 }
 
@@ -60,6 +61,24 @@ function dictVerify() {
       PropertiesService.getScriptProperties().setProperty('DICT_CURSOR', String(row));
     }
     return '이번에 ' + done + '개, ' + Math.min(row - 1, last) + '/' + last + '줄까지. ' + (stopped || '모두 끝났어요');
+  });
+}
+
+/** `분류` 탭을 카테고리순으로 정렬하고 `목차` 탭을 새로 쓴다. 줄을 붙이거나 카테고리를 고친 뒤에 실행한다. */
+function dictSort() {
+  dictRun(function () {
+    var sh = sheetOf(SHEETS.classify);
+    var n = sh.getLastRow() - 1;
+    if (n < 1) fail('INPUT', '"분류" 탭이 비어 있어요');
+    var width = SHEETS.classify.headers.length;
+    var column = function (c, skip) { return n > skip ? sh.getRange(2 + skip, c, n - skip, 1).getValues().map(function (r) { return String(r[0]); }) : []; };
+    sh.getRange(2, 1, n, width).sort([width, 3]);
+    // 스마트스토어카테고리가 빈 줄은 맨 아래로 모인다. 그 줄만 불사자 카테고리로 본다(pickDictionary와 같은 규칙)
+    var stores = column(width, 0).filter(String);
+    writeAll(SHEETS.index, indexRuns(stores.concat(column(3, stores.length))));
+    // 아직 확인 안 한 줄이 커서 앞으로 옮겨졌을 수 있어 처음부터 다시 훑게 한다
+    if (column(11, 0).indexOf('') >= 0) PropertiesService.getScriptProperties().setProperty('DICT_CURSOR', '2');
+    return n + '줄을 정렬하고 목차를 만들었어요';
   });
 }
 

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 const ctx = {};
 vm.runInNewContext(readFileSync(new URL("./logic.js", import.meta.url), "utf8"), ctx);
 const { parseVolume, hasModelCode, classifyBrand, buildCandidates, toHintKeywords, DEFAULT_CHILD_WORDS, checkIdTokenClaims,
-  indexDictionary, pickDictionary, pickMarkets, rowSpans, SPAN_GAP } =
+  indexDictionary, pickDictionary, pickMarkets, indexRuns, countGroups } =
   ctx;
 
 describe("Apps Script logic", () => {
@@ -16,7 +16,7 @@ describe("Apps Script logic", () => {
     expect(parseVolume(1200)).toBe(1200);
   });
 
-  it("대분류 하나만 골라 검색량 순으로 돌려준다", () => {
+  it("고른 중분류만 골라 검색량 순으로 돌려준다", () => {
     const row = (k, top, path, volume, brand, status, code = "", store = "") =>
       [k, top, path, brand, "", "쇼핑형", "불사자", "", status, volume, "", code, store];
     const out = pickDictionary(
@@ -26,8 +26,10 @@ describe("Apps Script logic", () => {
         row("손소독제", "식품", "식품>소독제", 600, "N", "대분류 확인", "50000003", "화장품/미용>손소독제"),
         row("의자", "가구/인테리어", "가구/인테리어>의자", 9000, "N", "대분류 확인"),
         row(1004, "식품", "식품>과일", 800, "Y", "대분류 확인"),
+        row("쌀", "식품", "식품>농산물>쌀", 900, "N", "대분류 확인"),
       ],
       "식품",
+      ["전통과자", "옮긴곳", "과일"],
     );
     expect(JSON.parse(JSON.stringify(out))).toEqual({
       paths: ["식품>전통과자>한과", "식품>옮긴곳", "식품>과일"],
@@ -40,13 +42,21 @@ describe("Apps Script logic", () => {
     });
   });
 
-  it("고른 대분류의 줄과 빈칸만 읽고, 가까운 구간은 합친다", () => {
-    const spans = (list, top) => JSON.parse(JSON.stringify(rowSpans(list.map((v) => [v]), top)));
-    const other = Array(SPAN_GAP).fill("패션의류>바지");
-    expect(spans(["식품>귤", "식품>감", ...other, "식품", ""], "식품")).toEqual([[0, 2], [SPAN_GAP + 2, 2]]);
-    expect(spans(["식품>귤", ...other.slice(1), "식품>감"], "식품")).toEqual([[0, SPAN_GAP + 1]]);
-    expect(spans(["식품점>귤", "패션의류"], "식품")).toEqual([]);
-    expect(spans([], "식품")).toEqual([]);
+  it("이어진 중분류마다 목차 한 줄, 떨어진 같은 중분류는 개수를 더한다", () => {
+    const runs = indexRuns(["식품>과일>귤", "식품>과일>감", "식품>쌀", "식품", "식품>과일>배", "패션의류>과일"]);
+    expect(JSON.parse(JSON.stringify(runs))).toEqual([
+      ["식품", "과일", 2, 2],
+      ["식품", "쌀", 4, 1],
+      ["식품", "(중분류 없음)", 5, 1],
+      ["식품", "과일", 6, 1],
+      ["패션의류", "과일", 7, 1],
+    ]);
+    expect(JSON.parse(JSON.stringify(countGroups(runs)))).toEqual([
+      { top: "식품", name: "과일", count: 3 },
+      { top: "식품", name: "쌀", count: 1 },
+      { top: "식품", name: "(중분류 없음)", count: 1 },
+      { top: "패션의류", name: "과일", count: 1 },
+    ]);
   });
 
   it("카테고리번호로 마켓별 카테고리를 찾고, 없으면 null", () => {
