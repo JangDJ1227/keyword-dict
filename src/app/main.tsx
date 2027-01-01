@@ -8,10 +8,12 @@ import { Toaster } from "@/shared/components/ui/sonner";
 import { applyThemeClass, readStoredTheme } from "@/shared/config/theme";
 
 import { queryClient } from "./providers/query-client";
+import { reloadOnStale } from "./reload-on-stale";
 import { AppRouter } from "./router";
 import "./styles/index.css";
 
 applyThemeClass(readStoredTheme());
+window.addEventListener("vite:preloadError", (event) => reloadOnStale(event));
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
