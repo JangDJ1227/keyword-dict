@@ -261,8 +261,8 @@ const CandidateBoard = ({ name, rows, target, onDirtyChange }: Props & { rows: C
           <p className="text-xs text-muted-foreground">
             검색·숫자 필터는 보기만 줄여요. 검색량 필터는 위에서 고른 기준(합계·PC·모바일)에 적용돼요. 숨겨진 키워드도
             고른 상태는 그대로예요. 검색량 10 미만은 5로 계산해요. 쇼핑 분류와 브랜드 의심은 불사자 자료라 틀릴 수
-            있어요. 미확인은 분류 사전에 없는 키워드예요. 가져올 때 쇼핑형부터 자동으로 고르고, 모자라면 나머지에서
-            채워요.
+            있어요. 미확인은 분류 사전에 없는 키워드예요. 가져올 때 쇼핑형만 자동으로 골라요. 정한 개수보다 적으면
+            나머지는 직접 골라 주세요.
           </p>
         </CardContent>
       </Card>
