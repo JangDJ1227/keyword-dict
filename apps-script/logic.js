@@ -400,7 +400,7 @@ function aiVerdict(row, entry, score) {
   }
   return {
     keyword: row.keyword, type: type, category: entry ? entry.path : '', source: now ? 'now' : saved ? 'saved' : '',
-    score: value === null ? null : Math.round(value * 100) / 100, min: SHOPPING_MIN, reason: reason,
+    score: value === null ? null : Math.floor(value * 100 + 1e-9) / 100, min: SHOPPING_MIN, reason: reason,
     checkedAt: saved && entry.date ? new Date(entry.date).toISOString() : '',
   };
 }
