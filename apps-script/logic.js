@@ -107,11 +107,16 @@ function applySelection(rows, count) {
 
 // ---- 분류 사전으로 관련 여부·브랜드 판별 ----
 
-/** `분류` 탭의 앞 7칸과 스마트스토어카테고리 칸(없으면 불사자 것) → {키워드: {path, brand, type}}. type은 판정 근거를 함께 적는다(예: "쇼핑형(불사자)"). */
+/** 유형과 카테고리상태 → 보여 줄 유형. 쇼핑 클릭이 없던 쇼핑형은 점수 0과 같아 미확인으로 본다(classifyType과 같은 기준). */
+function shownType(type, status) {
+  return !type || (type === '쇼핑형' && status === '클릭없음') ? '미확인' : String(type);
+}
+
+/** `분류` 탭의 앞 9칸과 스마트스토어카테고리 칸(없으면 불사자 것) → {키워드: {path, brand, type}}. type은 판정 근거를 함께 적는다(예: "쇼핑형(불사자)"). */
 function indexDictionary(rows, storePaths) {
   var out = Object.create(null);
   rows.forEach(function (r, i) {
-    var type = String(r[5] || '미확인');
+    var type = shownType(r[5], r[8]);
     out[normWord(r[0])] = { path: String(storePaths[i][0] || r[2]), brand: r[3] === 'Y', type: type !== '미확인' && r[6] === '불사자' ? type + '(불사자)' : type };
   });
   return out;
@@ -160,7 +165,7 @@ function pickDictionary(values, top, mids) {
       ids[path] = paths.push(path) - 1;
       codes.push(String(r[11] || ''));
     }
-    rows.push([String(r[0]), ids[path], Number(r[9]) || 0, String(r[5] || '미확인'), r[3] === 'Y' ? 1 : 0, r[8] === '대분류 확인' ? 1 : 0]);
+    rows.push([String(r[0]), ids[path], Number(r[9]) || 0, shownType(r[5], r[8]), r[3] === 'Y' ? 1 : 0, r[8] === '대분류 확인' ? 1 : 0]);
   });
   rows.sort(function (a, b) { return b[2] - a[2]; });
   return { paths: paths, codes: codes, rows: rows };
