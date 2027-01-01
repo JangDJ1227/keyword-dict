@@ -1,11 +1,10 @@
 import { lazy } from "react";
-import { createHashRouter } from "react-router";
+import { Navigate, createHashRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 
 import { AppLayout } from "./layouts/AppLayout";
 
-const CategoriesPage = lazy(() => import("@/pages/categories/CategoriesPage"));
-const CandidatesPage = lazy(() => import("@/pages/candidates/CandidatesPage"));
+const KeywordsPage = lazy(() => import("@/pages/keywords/KeywordsPage"));
 const DictionaryPage = lazy(() => import("@/pages/dictionary/DictionaryPage"));
 const ResultsPage = lazy(() => import("@/pages/results/ResultsPage"));
 const SettingsPage = lazy(() => import("@/pages/settings/SettingsPage"));
@@ -15,9 +14,9 @@ const router = createHashRouter([
   {
     element: <AppLayout />,
     children: [
-      { path: "/", element: <CategoriesPage /> },
+      { path: "/", element: <KeywordsPage /> },
       { path: "/dictionary", element: <DictionaryPage /> },
-      { path: "/candidates", element: <CandidatesPage /> },
+      { path: "/candidates", element: <Navigate to="/" replace /> },
       { path: "/results", element: <ResultsPage /> },
       { path: "/settings", element: <SettingsPage /> },
     ],
