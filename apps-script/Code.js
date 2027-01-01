@@ -125,7 +125,7 @@ var ACTIONS = {
   dictionary: function (b) {
     var top = String(b.top || '');
     var mids = (b.mids || []).map(String);
-    if (!INSIGHT_CATEGORIES[top] || !mids.length) fail('INPUT', '카테고리를 골라 주세요. 화면이 예전 것이면 새로고침해 주세요.');
+    if (!top || !mids.length) fail('INPUT', '카테고리를 골라 주세요. 화면이 예전 것이면 새로고침해 주세요.');
     var sh = sheetOf(SHEETS.classify);
     var values = [];
     readRows(SHEETS.index).forEach(function (r) {
