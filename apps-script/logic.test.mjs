@@ -37,7 +37,7 @@ describe("Apps Script logic", () => {
       rows: [
         ["1004", 2, 800, "쇼핑형", 1, 1],
         ["비데", 1, 700, "쇼핑형", 0, 1],
-        ["한과", 0, 500, "쇼핑형", 0, 0],
+        ["한과", 0, 500, "미확인", 0, 0],
       ],
     });
   });
@@ -160,6 +160,14 @@ describe("분류 사전으로 후보 거르기", () => {
   it("카테고리는 스마트스토어 것을 먼저 쓴다", () => {
     const d = indexDictionary([["니트", "", "옛 분류"], ["조끼", "", "옛 분류"]], [["스마트스토어 분류"], [""]]);
     expect([d["니트"].path, d["조끼"].path]).toEqual(["스마트스토어 분류", "옛 분류"]);
+  });
+  it("쇼핑 클릭이 없던 쇼핑형만 미확인으로 본다. 상태가 비었거나 검색형이면 그대로", () => {
+    const cells = [["가", "쇼핑형", "클릭없음"], ["나", "쇼핑형", "대분류 확인"], ["다", "쇼핑형", ""], ["라", "검색형", "클릭없음"], ["마", "", ""]];
+    const values = cells.map(([k, type, status]) => [k, "식품", "식품>과일", "N", "", type, "불사자", "", status, 1, "", "", ""]);
+    const d = indexDictionary(values, cells.map(() => [""]));
+    const types = ["미확인", "쇼핑형", "쇼핑형", "검색형", "미확인"];
+    expect(cells.map(([k]) => d[k].type)).toEqual(types.map((t) => (t === "미확인" ? t : `${t}(불사자)`)));
+    expect(Array.from(pickDictionary(values, "식품", ["과일"]).rows, (r) => r[3])).toEqual(types);
   });
   const build = (keywords, seeds) =>
     buildCandidates(
