@@ -12,6 +12,8 @@ var SHEETS = {
   // 분류·시험은 tools/build-dictionary.py가 만든 CSV를 가져온 탭. 서버는 F~K(유형~갱신일)만 고친다.
   // 분류의 끝 두 칸은 네이버 스마트스토어 카테고리 파일에 맞춘 값(PC에서 채움). 번호가 빈 줄은 끝 카테고리를 못 정한 것.
   classify: { name: '분류', headers: ['키워드', '대분류', '카테고리', '브랜드', '불사자라벨', '유형', '근거', '점수', '카테고리상태', '검색량', '갱신일', '카테고리번호', '스마트스토어카테고리'] },
+  // 분류 탭에서 중분류마다 시작하는 줄과 줄 수. 메뉴 "정렬하고 목차 만들기"(dictSort)가 쓴다.
+  index: { name: '목차', headers: ['대분류', '중분류', '시작줄', '개수'] },
   // 스마트스토어 카테고리번호마다 마켓별 카테고리(PC에서 채움). 두 칸 뒤로 마켓마다 번호·카테고리·방법 세 칸. 번호가 비면 아직 못 정한 것.
   market: { name: '마켓연결', headers: ['카테고리번호', '스마트스토어카테고리', '쿠팡 번호', '쿠팡 카테고리', '쿠팡 방법', '11번가 번호', '11번가 카테고리', '11번가 방법', '톡스토어 번호', '톡스토어 카테고리', '톡스토어 방법', '롯데온 번호', '롯데온 카테고리', '롯데온 방법', 'G마켓 번호', 'G마켓 카테고리', 'G마켓 방법', '옥션 번호', '옥션 카테고리', '옥션 방법'] },
   trial: { name: '시험', headers: ['키워드', '대분류', '카테고리', '브랜드', '불사자라벨', '유형', '근거', '점수', '카테고리상태', '검색량', '갱신일', '정답', '확인주소'] },
@@ -114,18 +116,25 @@ var ACTIONS = {
   fetch: function (b) {
     return fetchCategories(b.name);
   },
+  dictionaryIndex: function () {
+    var runs = readRows(SHEETS.index);
+    var total = runs.reduce(function (sum, r) { return sum + r[3]; }, 0);
+    if (total !== sheetOf(SHEETS.classify).getLastRow() - 1) failIndex();
+    return countGroups(runs);
+  },
   dictionary: function (b) {
     var top = String(b.top || '');
-    if (!INSIGHT_CATEGORIES[top]) fail('INPUT', '대분류를 골라 주세요.');
+    var mids = (b.mids || []).map(String);
+    if (!INSIGHT_CATEGORIES[top] || !mids.length) fail('INPUT', '카테고리를 골라 주세요. 화면이 예전 것이면 새로고침해 주세요.');
     var sh = sheetOf(SHEETS.classify);
-    var n = sh.getLastRow() - 1;
-    var width = SHEETS.classify.headers.length;
-    var stores = n > 0 ? sh.getRange(2, width, n, 1).getValues() : [];
     var values = [];
-    rowSpans(stores, top).forEach(function (s) {
-      sh.getRange(s[0] + 2, 1, s[1], width).getValues().forEach(function (r) { values.push(r); });
+    readRows(SHEETS.index).forEach(function (r) {
+      if (r[0] !== top || mids.indexOf(r[1]) < 0) return;
+      sh.getRange(r[2], 1, r[3], SHEETS.classify.headers.length).getValues().forEach(function (v) { values.push(v); });
     });
-    var data = pickDictionary(values, top);
+    var data = pickDictionary(values, top, mids);
+    // 줄 순서가 목차와 어긋나면 일부만 보내지 않고 알린다
+    if (!values.length || data.rows.length !== values.length) failIndex();
     data.markets = pickMarkets(SHEETS.market.headers, readRows(SHEETS.market), data.codes);
     return data;
   },
@@ -201,6 +210,10 @@ function fetchCategories(name) {
   });
   writeCategories(cats);
   return summary;
+}
+
+function failIndex() {
+  fail('INDEX', '"분류" 탭이 바뀌어 목차와 맞지 않아요. 시트 메뉴 "분류 사전 → 4. 정렬하고 목차 만들기"를 누른 뒤 새로고침해 주세요.');
 }
 
 /** `분류` 탭 전체를 한 번 읽는다. 탭이 없으면 빈 사전(모두 미확인). */

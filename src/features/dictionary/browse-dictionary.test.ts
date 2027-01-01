@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { DictionaryData } from "@/shared/types";
 
-import { type BrowseFilter, browseRows, childCategories } from "./browse-dictionary";
+import { type BrowseFilter, browseRows, childCategories, mergeData, toBatches } from "./browse-dictionary";
 
 const data: DictionaryData = {
   paths: ["식품>농산물>과일>귤", "식품>농산물>과일>사과", "식품>농산물>쌀", "식품>과자/베이커리>강정"],
@@ -24,6 +24,32 @@ describe("카테고리별 키워드", () => {
     expect(names([])).toHaveLength(5);
     expect(names(["농산물"])).toEqual(["감귤", "사과", "햅쌀", "타이벡 감귤"]);
     expect(names(["농산물", "과일", "귤"])).toEqual(["감귤", "타이벡 감귤"]);
+  });
+
+  it("중분류를 20,000개 안쪽 묶음으로 나누고, 혼자 큰 것은 따로 받는다", () => {
+    const g = (name: string, count: number) => ({ top: "식품", name, count });
+    expect(toBatches([g("가", 25_000), g("나", 12_000), g("다", 8_000), g("라", 1)])).toEqual([
+      ["가"],
+      ["나", "다"],
+      ["라"],
+    ]);
+    expect(toBatches([])).toEqual([]);
+  });
+
+  it("나눠 받은 것을 합쳐도 카테고리·번호·마켓이 맞고 검색량 순이다", () => {
+    const page = (path: string, code: string, volume: number): DictionaryData => ({
+      paths: [path],
+      codes: [code],
+      markets: [{ name: "쿠팡", links: [[code, path, "이름 같음"]] }],
+      rows: [[path, 0, volume, "쇼핑형", 0, 1]],
+    });
+    const merged = mergeData([page("식품>쌀", "1", 10), page("식품>귤", "2", 30)]);
+    expect(
+      merged.rows.map((r) => [r[0], merged.paths[r[1]], merged.codes[r[1]], merged.markets[0].links[r[1]]?.[0]]),
+    ).toEqual([
+      ["식품>귤", "식품>귤", "2", "2"],
+      ["식품>쌀", "식품>쌀", "1", "1"],
+    ]);
   });
 
   it("검색은 띄어쓰기를 무시한다", () => {

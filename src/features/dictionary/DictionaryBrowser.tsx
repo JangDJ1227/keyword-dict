@@ -10,18 +10,19 @@ import { Input } from "@/shared/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/shared/components/ui/native-select";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/shared/components/ui/table";
 import { formatNumber } from "@/shared/lib";
-import type { DictionaryData, DictionaryRow, MarketLink } from "@/shared/types";
+import type { DictionaryData, DictionaryGroup, DictionaryRow, MarketLink } from "@/shared/types";
 
 import { type BrowseFilter, TOP_CATEGORIES, browseRows, childCategories } from "./browse-dictionary";
-import { useDictionary } from "./useDictionary";
+import { useDictionary, useDictionaryIndex } from "./useDictionary";
 
 const TYPES = ["쇼핑형", "검색형", "미확인"];
 const LEVELS = ["중분류", "소분류", "세분류"];
 
-/** 카테고리를 고르면 분류 사전에서 그 아래 키워드를 모두 보여 준다. */
+/** 카테고리를 고르면 분류 사전에서 그 아래 키워드를 보여 준다. */
 export const DictionaryBrowser = () => {
   const [top, setTop] = useState("");
-  const { data, isPending, isError, error, refetch } = useDictionary(top);
+  const { data: index, isPending, error, refetch } = useDictionaryIndex();
+  const groups = useMemo(() => index?.filter((g) => g.top === top) ?? [], [index, top]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -38,33 +39,42 @@ export const DictionaryBrowser = () => {
           </Button>
         ))}
       </div>
-      {top === "" ? (
-        <StateBox>위에서 대분류를 고르면 그 카테고리의 키워드가 모두 나와요.</StateBox>
+      {error ? (
+        <LoadError error={error} retry={() => void refetch()} />
+      ) : top === "" ? (
+        <StateBox>위에서 대분류를 골라 주세요.</StateBox>
       ) : isPending ? (
-        <StateBox>{top} 키워드를 불러오는 중이에요. 처음 한 번은 30초쯤 걸려요.</StateBox>
-      ) : isError ? (
-        <StateBox tone="error">
-          {error instanceof ApiError ? error.message : "키워드를 불러오지 못했습니다."}{" "}
-          <Button variant="link" onClick={() => void refetch()}>
-            다시 시도
-          </Button>
-        </StateBox>
-      ) : data.rows.length === 0 ? (
+        <StateBox>카테고리 목록을 불러오는 중이에요.</StateBox>
+      ) : groups.length === 0 ? (
         <StateBox>{top}에 저장된 키워드가 없어요. 다른 대분류를 골라 주세요.</StateBox>
       ) : (
-        <CategoryKeywords key={top} data={data} />
+        <CategoryKeywords key={top} top={top} groups={groups} />
       )}
     </div>
   );
 };
 
-const CategoryKeywords = ({ data }: { data: DictionaryData }) => {
+const LoadError = ({ error, retry }: { error: Error | null; retry: () => void }) => (
+  <StateBox tone="error">
+    {error instanceof ApiError ? error.message : "키워드를 불러오지 못했습니다."}{" "}
+    <Button variant="link" onClick={retry}>
+      다시 시도
+    </Button>
+  </StateBox>
+);
+
+const CategoryKeywords = ({ top, groups }: { top: string; groups: DictionaryGroup[] }) => {
   const [picked, setPicked] = useState<string[]>([]);
+  const [all, setAll] = useState(false);
   const [filter, setFilter] = useState<BrowseFilter>({ query: "", type: "", hideBrand: false });
-  const rows = useMemo(() => browseRows(data, picked, filter), [data, picked, filter]);
+  const mid = picked[0];
+  const wanted = useMemo(() => (all ? groups : groups.filter((g) => g.name === mid)), [all, groups, mid]);
+  const { data, isPartial, isError, error, retry } = useDictionary(top, wanted);
+  const total = groups.reduce((sum, g) => sum + g.count, 0);
+  const rows = useMemo(() => (data ? browseRows(data, picked, filter) : []), [data, picked, filter]);
   const selects = useMemo(
-    () => LEVELS.slice(0, picked.length + 1).map((_, i) => childCategories(data, picked.slice(0, i))),
-    [data, picked],
+    () => [groups, ...picked.slice(0, 2).map((_, i) => (data ? childCategories(data, picked.slice(0, i + 1)) : []))],
+    [groups, data, picked],
   );
 
   const copyAll = async () => {
@@ -89,7 +99,9 @@ const CategoryKeywords = ({ data }: { data: DictionaryData }) => {
                   value={picked[i] ?? ""}
                   onChange={(e) => setPicked([...picked.slice(0, i), ...(e.target.value ? [e.target.value] : [])])}
                 >
-                  <NativeSelectOption value="">{LEVELS[i]} 전체</NativeSelectOption>
+                  <NativeSelectOption value="">
+                    {i === 0 && !all ? "중분류를 골라 주세요" : `${LEVELS[i]} 전체`}
+                  </NativeSelectOption>
                   {options.map((o) => (
                     <NativeSelectOption key={o.name} value={o.name}>
                       {o.name} ({formatNumber(o.count)})
@@ -97,6 +109,11 @@ const CategoryKeywords = ({ data }: { data: DictionaryData }) => {
                   ))}
                 </NativeSelect>
               ),
+          )}
+          {!all && (
+            <Button variant="outline" size="sm" onClick={() => setAll(true)}>
+              {top} 전체 불러오기 ({formatNumber(total)}개)
+            </Button>
           )}
           <Input
             aria-label="키워드 검색"
@@ -128,11 +145,24 @@ const CategoryKeywords = ({ data }: { data: DictionaryData }) => {
           <span className="ml-auto text-sm text-muted-foreground tabular-nums" aria-live="polite">
             {formatNumber(rows.length)}개
           </span>
-          <Button variant="outline" size="sm" disabled={rows.length === 0} onClick={() => void copyAll()}>
+          <Button variant="outline" size="sm" disabled={rows.length === 0 || isPartial} onClick={() => void copyAll()}>
             모두 복사
           </Button>
         </div>
-        {rows.length === 0 ? (
+        {isPartial && !isError && (
+          <p className="text-sm text-muted-foreground" role="status">
+            {formatNumber(total)}개 중 {formatNumber(data?.rows.length ?? 0)}개를 받았어요. 나머지를 차례대로 받는
+            중이라 개수와 검색 결과가 늘어날 수 있어요.
+          </p>
+        )}
+        {isError && <LoadError error={error} retry={retry} />}
+        {wanted.length === 0 ? (
+          <StateBox>중분류를 고르면 그 키워드만 바로 나와요. 전체가 필요하면 [전체 불러오기]를 눌러 주세요.</StateBox>
+        ) : !data ? (
+          !isError && <StateBox>{all ? top : mid} 키워드를 불러오는 중이에요.</StateBox>
+        ) : rows.length === 0 && isPartial ? (
+          <StateBox>받은 키워드 중에는 아직 없어요. 나머지를 받는 중이에요.</StateBox>
+        ) : rows.length === 0 ? (
           <StateBox>조건에 맞는 키워드가 없어요. 검색어·유형·카테고리를 바꿔 주세요.</StateBox>
         ) : (
           // 고른 것이 바뀌면 맨 위부터 다시 본다

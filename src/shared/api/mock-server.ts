@@ -120,11 +120,14 @@ function makeCandidates(cat: Category): { rows: Candidate[]; removedChild: numbe
   return { rows, removedChild };
 }
 
-/** 긴 목록 화면을 볼 수 있게 대분류마다 40,000줄을 만든다. */
-function makeDictionary(top: string) {
-  const paths = ["과일>귤", "과일>사과", "과일", "채소>감자"].map((p) => `${top}>예시>${p}`);
-  const rows = Array.from({ length: 40_000 }, (_, i): DictionaryRow => [
-    `예시키워드${i + 1}`,
+/** 긴 목록과 나눠 받는 화면을 볼 수 있게 대분류마다 중분류 3개, 15,000줄씩 만든다. */
+const MOCK_MIDS = ["예시 중분류 1", "예시 중분류 2", "예시 중분류 3"];
+const MOCK_ROWS = 15_000;
+
+function makeDictionary(top: string, mids: string[]) {
+  const paths = mids.flatMap((mid) => ["과일>귤", "과일>사과", "과일", "채소>감자"].map((p) => `${top}>${mid}>${p}`));
+  const rows = Array.from({ length: MOCK_ROWS * mids.length }, (_, i): DictionaryRow => [
+    `${mids[Math.floor((i % paths.length) / 4)]} 키워드${i + 1}`,
     i % paths.length,
     400_000 - i * 10,
     i % 3 ? "쇼핑형" : "검색형",
@@ -133,9 +136,14 @@ function makeDictionary(top: string) {
   ]);
   const markets = ["쿠팡", "11번가", "톡스토어", "롯데온", "G마켓", "옥션"].map((name) => ({
     name,
-    links: [["1001", "예시>과일>귤", "이름 같음"], ["1002", "예시>과일>사과", "비슷함"], null, null] as MarketLink[],
+    links: mids.flatMap((): MarketLink[] => [
+      ["1001", "예시>과일>귤", "이름 같음"],
+      ["1002", "예시>과일>사과", "비슷함"],
+      null,
+      null,
+    ]),
   }));
-  return { paths, codes: ["50000001", "50000002", "", "50000004"], markets, rows };
+  return { paths, codes: mids.flatMap(() => ["50000001", "50000002", "", "50000004"]), markets, rows };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -176,8 +184,14 @@ export async function mockServer(body: Body): Promise<Env> {
       }
       return { ok: true, data: { count, removedChild, unchecked: 0, noBase: [], failed: [] } };
     }
+    case "dictionaryIndex":
+      return {
+        ok: true,
+        data: ["식품", "생활/건강"].flatMap((top) => MOCK_MIDS.map((mid) => ({ top, name: mid, count: MOCK_ROWS }))),
+      };
     case "dictionary":
-      return { ok: true, data: makeDictionary(String(body.top)) };
+      await wait(800);
+      return { ok: true, data: makeDictionary(String(body.top), body.mids as string[]) };
     case "candidates":
       return { ok: true, data: state.candidates[name] ?? [] };
     case "saveSelection": {

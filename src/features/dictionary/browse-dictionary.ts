@@ -1,4 +1,4 @@
-import type { DictionaryData, DictionaryRow } from "@/shared/types";
+import type { DictionaryData, DictionaryGroup, DictionaryRow } from "@/shared/types";
 
 /** 네이버 쇼핑 대분류. 서버(apps-script/logic.js의 INSIGHT_CATEGORIES)와 같은 이름. */
 export const TOP_CATEGORIES = [
@@ -14,10 +14,45 @@ export const TOP_CATEGORIES = [
   "여가/생활편의",
 ];
 
+const BATCH_ROWS = 20_000; // 한 번에 받는 키워드 수. 작으면 요청이 늘어 전체가 늦어지고, 크면 첫 화면이 늦다
+const NO_MID = "(중분류 없음)"; // apps-script/logic.js와 같은 이름
+
+/** 중분류들을 한 번에 받을 묶음으로 나눈다. */
+export function toBatches(groups: DictionaryGroup[]): string[][] {
+  const batches: string[][] = [];
+  let size = Infinity;
+  for (const { name, count } of groups) {
+    if (size + count > BATCH_ROWS) {
+      batches.push([]);
+      size = 0;
+    }
+    batches[batches.length - 1].push(name);
+    size += count;
+  }
+  return batches;
+}
+
+/** 차례대로 받은 묶음을 하나로 합친다. 검색량 많은 순은 그대로 지킨다. */
+export function mergeData(pages: DictionaryData[]): DictionaryData {
+  if (pages.length === 1) return pages[0];
+  let offset = 0;
+  const rows = pages.flatMap((page) => {
+    const from = offset;
+    offset += page.paths.length;
+    return page.rows.map((r): DictionaryRow => [r[0], r[1] + from, r[2], r[3], r[4], r[5]]);
+  });
+  return {
+    paths: pages.flatMap((p) => p.paths),
+    codes: pages.flatMap((p) => p.codes),
+    markets: pages[0].markets.map(({ name }, i) => ({ name, links: pages.flatMap((p) => p.markets[i].links) })),
+    rows: rows.sort((a, b) => b[2] - a[2]),
+  };
+}
+
 /** picked: 대분류 아래로 고른 이름들(중 → 소 → 세). */
 const isUnder = (path: string, picked: string[]) => {
   const parts = path.split(">").slice(1);
-  return picked.every((name, i) => parts[i] === name);
+  return picked.every((name, i) => (parts[i] || NO_MID) === name);
 };
 
 /** 고른 카테고리 바로 아래 이름과 키워드 수(많은 순). 더 내려갈 곳이 없으면 빈 목록. */

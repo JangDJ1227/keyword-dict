@@ -113,31 +113,45 @@ function indexDictionary(rows) {
   return out;
 }
 
-// shortcut: 줄이 섞여 있으면 구간이 이어져 거의 전체를 읽는다. `분류` 탭에 줄을 붙인 뒤에는 스마트스토어카테고리 순으로 정렬한다.
-var SPAN_GAP = 2000; // 이보다 가까운 구간은 한 번에 읽는다(시트를 여러 번 부르는 것보다 빠르다)
+var NO_MID = '(중분류 없음)'; // src/features/dictionary/browse-dictionary.ts와 같은 이름
 
-/** 스마트스토어카테고리 열에서 고른 대분류가 있는 구간 [시작, 줄 수]. 빈칸은 불사자 카테고리로 봐야 해서 함께 읽는다. */
-function rowSpans(stores, top) {
-  var spans = [];
-  stores.forEach(function (r, i) {
-    var path = String(r[0]);
-    if (path && path.split('>')[0] !== top) return;
-    var last = spans[spans.length - 1];
-    if (last && i - (last[0] + last[1]) < SPAN_GAP) last[1] = i - last[0] + 1;
-    else spans.push([i, 1]);
-  });
-  return spans;
+function midOf(path) {
+  return path.split('>')[1] || NO_MID;
 }
 
-/** `분류` 탭 → 대분류 하나의 키워드(검색량 많은 순). 경로는 스마트스토어 것, 없으면 불사자 것. codes는 paths와 같은 순서의 카테고리번호. 줄 모양은 keyword.types.ts의 DictionaryRow. */
-function pickDictionary(values, top) {
+/** 카테고리 경로 목록(시트 2번째 줄부터) → `목차` 탭 줄. 같은 중분류가 이어진 곳마다 한 줄. */
+function indexRuns(paths) {
+  var runs = [];
+  paths.forEach(function (path, i) {
+    var top = path.split('>')[0];
+    var mid = midOf(path);
+    var last = runs[runs.length - 1];
+    if (last && last[0] === top && last[1] === mid) last[3]++;
+    else runs.push([top, mid, i + 2, 1]);
+  });
+  return runs;
+}
+
+/** `목차` 탭 → 중분류마다 {top, name, count}(많은 순). 떨어져 있는 같은 중분류는 더한다. */
+function countGroups(runs) {
+  var byKey = Object.create(null);
+  runs.forEach(function (r) {
+    var key = r[0] + '>' + r[1];
+    byKey[key] = byKey[key] || { top: r[0], name: r[1], count: 0 };
+    byKey[key].count += r[3];
+  });
+  return Object.keys(byKey).map(function (k) { return byKey[k]; }).sort(function (a, b) { return b.count - a.count; });
+}
+
+/** `분류` 탭 → 고른 중분류들의 키워드(검색량 많은 순). 경로는 스마트스토어 것, 없으면 불사자 것. codes는 paths와 같은 순서의 카테고리번호. 줄 모양은 keyword.types.ts의 DictionaryRow. */
+function pickDictionary(values, top, mids) {
   var ids = Object.create(null);
   var paths = [];
   var codes = [];
   var rows = [];
   values.forEach(function (r) {
     var path = String(r[12] || r[2]);
-    if (path.split('>')[0] !== top) return;
+    if (path.split('>')[0] !== top || mids.indexOf(midOf(path)) < 0) return;
     if (!(path in ids)) {
       ids[path] = paths.push(path) - 1;
       codes.push(String(r[11] || ''));

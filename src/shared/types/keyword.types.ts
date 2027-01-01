@@ -33,6 +33,13 @@ export type DictionaryRow = [string, number, number, string, 0 | 1, 0 | 1];
 /** [번호, 카테고리 경로, 연결 방법]. 맞는 카테고리를 못 정했으면 null. */
 export type MarketLink = [string, string, string] | null;
 
+/** 중분류 하나와 그 키워드 수. */
+export interface DictionaryGroup {
+  top: string;
+  name: string;
+  count: number;
+}
+
 export interface DictionaryData {
   paths: string[]; // 스마트스토어 카테고리 경로(예: 식품>농산물>과일>감귤)
   codes: string[]; // paths와 같은 순서의 카테고리번호. 끝 카테고리를 못 정했으면 빈 값
