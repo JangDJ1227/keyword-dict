@@ -249,6 +249,9 @@ function readRows(def) {
 function writeAll(def, rows) {
   var sh = sheetOf(def);
   var n = sh.getLastRow() - 1;
+  // 줄이 모자라면 먼저 늘린다. 지운 뒤에 쓰기가 실패하면 값이 사라진다.
+  var short = rows.length + 1 - sh.getMaxRows();
+  if (short > 0) sh.insertRowsAfter(sh.getMaxRows(), short);
   if (n > 0) sh.getRange(2, 1, n, def.headers.length).clearContent();
   if (rows.length) sh.getRange(2, 1, rows.length, def.headers.length).setValues(rows.map(safeRow));
 }

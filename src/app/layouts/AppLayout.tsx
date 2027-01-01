@@ -8,7 +8,6 @@ import {
   MoonIcon,
   SignOutIcon,
   SunIcon,
-  TagIcon,
 } from "@phosphor-icons/react";
 
 import { AccessGate } from "@/features/access";
@@ -20,8 +19,7 @@ import type { Status } from "@/shared/types";
 
 const MENU = [
   { to: "/dictionary", label: "카테고리별 키워드", icon: BooksIcon },
-  { to: "/", label: "카테고리", icon: TagIcon },
-  { to: "/candidates", label: "후보 고르기", icon: ListChecksIcon },
+  { to: "/", label: "키워드 고르기", icon: ListChecksIcon },
   { to: "/results", label: "결과·복사", icon: ClipboardTextIcon },
   { to: "/settings", label: "설정", icon: GearSixIcon },
 ];

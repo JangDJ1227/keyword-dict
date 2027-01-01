@@ -108,13 +108,14 @@ function makeCandidates(cat: Category): { rows: Candidate[]; removedChild: numbe
         brand,
         fit,
         path: fit === "적합" ? `예시>${cat.name}` : "예시>다른 분류",
-        type: "쇼핑형",
+        type: (["쇼핑형", "검색형", "미확인"] as const)[h % 3],
         selected: false,
       });
     }
   rows.sort((a, b) => b.total - a.total);
   rows
     .filter((r) => r.brand === "" && r.fit === "적합")
+    .sort((a, b) => Number(b.type === "쇼핑형") - Number(a.type === "쇼핑형")) // 쇼핑형부터
     .slice(0, cat.count)
     .forEach((r) => (r.selected = true));
   return { rows, removedChild };
