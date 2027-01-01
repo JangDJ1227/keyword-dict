@@ -82,6 +82,15 @@ function runAction(body) {
 }
 
 var ACTIONS = {
+  aiHub: function () {
+    return aiHub();
+  },
+  aiVolumes: function (b) {
+    return aiVolumes(b);
+  },
+  aiDetails: function (b) {
+    return aiDetails(b);
+  },
   status: function () {
     return { mock: prop('MOCK') === '1', hasKeys: !!(prop('NAVER_API_KEY') && prop('NAVER_SECRET') && prop('NAVER_CUSTOMER_ID')) };
   },

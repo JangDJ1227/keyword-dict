@@ -37,7 +37,7 @@ pnpm tsc && pnpm lint && pnpm format:check && pnpm test && pnpm build
 ### 1. 구글 시트 + Apps Script
 1. 구글 시트를 새로 만든다(이름 예: 키워드 사전).
 2. 메뉴 **확장 프로그램 → Apps Script**를 연다.
-3. `apps-script/` 의 `Code.js`, `logic.js`, `naver.js`, `dictionary.js` 내용을 같은 이름의 스크립트 파일로 붙여 넣는다. **프로젝트 설정 → "appsscript.json 표시"**를 켜고 `appsscript.json`도 붙여 넣는다.
+3. `apps-script/` 의 `Code.js`, `logic.js`, `naver.js`, `dictionary.js`, `assistant.js` 내용을 같은 이름의 스크립트 파일로 붙여 넣는다. **프로젝트 설정 → "appsscript.json 표시"**를 켜고 `appsscript.json`도 붙여 넣는다.
    - clasp를 쓰면: `npm i -g @google/clasp` → `clasp login` → `apps-script/.clasp.json`을 `.clasp.json.example`처럼 만들고(scriptId는 프로젝트 설정에 있음) `clasp push`.
 4. 편집기에서 함수 `setup`을 한 번 실행한다 → 권한 승인 → 시트에 탭이 생긴다.
 5. **프로젝트 설정 → 스크립트 속성**에 넣는다(값은 직접 입력, 어디에도 적지 않기):
