@@ -7,7 +7,7 @@ import { mockHelper } from "./mock-helper";
 const helperClient = axios.create({
   baseURL: "http://127.0.0.1:8765",
   headers: { "Content-Type": "application/json" }, // 도우미는 정확히 이 값만 받는다
-  timeout: 150_000, // 도우미의 답 제한(120초)보다 조금 길게
+  timeout: 240_000, // 상세페이지 내려받기 + 도우미의 답 제한(120초)보다 길게
 });
 
 type HelperReply = { ok: true; data: unknown } | { ok: false; error: string };

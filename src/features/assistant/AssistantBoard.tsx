@@ -2,22 +2,20 @@ import { useEffect, useRef, useState } from "react";
 
 import { StateBox } from "@/shared/components/StateBox";
 import { Button } from "@/shared/components/ui/button";
-import type { AiKeyword, AiModel } from "@/shared/types";
+import { cn } from "@/shared/lib";
+import type { AiModel } from "@/shared/types";
 
 import { Composer } from "./Composer";
 import { ConnectGuide, ConnectNotice } from "./ConnectGuide";
 import { ConnectionBar } from "./ConnectionBar";
-import { KeywordTable } from "./KeywordTable";
 import { PickedPanel } from "./PickedPanel";
-import type { Stage } from "./answer-question";
-import { type Turn, errorText, isNotReady, useConversation, useHelperStatus, useHub } from "./useAssistant";
+import { TurnEntry } from "./TurnEntry";
+import { type Mode, errorText, isNotReady, isPending, useConversation, useHelperStatus, useHub } from "./useAssistant";
 
-const STAGE_LABEL: Record<Stage, string> = {
-  seeds: "찾을 말 정하는 중",
-  volumes: "검색량 찾는 중",
-  picks: "고르는 중",
-  details: "유형 확인하는 중",
-};
+const MODES: { mode: Mode; label: string; hint: string }[] = [
+  { mode: "single", label: "상품 1개", hint: "링크나 설명을 넣고 이어서 물어봐요" },
+  { mode: "multi", label: "여러 상품", hint: "이름을 5개까지 적어 한 번에 찾아요" },
+];
 
 /** AI와 상담하며 키워드를 고른다. */
 export const AssistantBoard = () => {
@@ -52,18 +50,23 @@ export const AssistantBoard = () => {
 };
 
 const Conversation = ({ models }: { models: AiModel[] }) => {
-  const { turns, picked, send, stop, toggle } = useConversation();
+  const { turns: allTurns, picked: allPicked, send, stop, pick } = useConversation();
+  const [mode, setMode] = useState<Mode>(allTurns.at(-1)?.mode ?? "single");
   const [modelId, setModelId] = useState("");
   const model = models.find((m) => m.id === modelId) ?? models[0];
   const panelRef = useRef<HTMLDivElement>(null);
   const lastRef = useRef<HTMLLIElement>(null);
+  const turns = allTurns.filter((t) => t.mode === mode);
+  const picked = allPicked.filter((p) => p.mode === mode);
+  const pickedCount = picked.reduce((sum, p) => sum + p.rows.length, 0);
   const last = turns.at(-1);
-  const waiting = !!last && !last.answer && !last.problem;
+  const pending = allTurns.find(isPending); // 도우미는 한 번에 하나만 답한다
 
   // 질문을 보내거나 답이 오면 그 질문 줄부터 보이게 한다
+  const lastPending = !!last && isPending(last);
   useEffect(() => {
     if (last?.id) lastRef.current?.scrollIntoView();
-  }, [last?.id, waiting]);
+  }, [last?.id, lastPending]);
 
   return (
     <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -71,11 +74,29 @@ const Conversation = ({ models }: { models: AiModel[] }) => {
         aria-label="상담"
         className="flex min-h-[calc(100dvh-20rem)] min-w-0 flex-col rounded-lg border bg-card md:min-h-[calc(100dvh-16rem)]"
       >
+        <div role="group" aria-label="입력 방식" className="grid grid-cols-2 gap-2 border-b p-3 sm:px-4">
+          {MODES.map((m) => (
+            <button
+              key={m.mode}
+              type="button"
+              aria-pressed={m.mode === mode}
+              onClick={() => setMode(m.mode)}
+              className={cn(
+                "flex flex-col items-start rounded-md border px-3 py-2 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                m.mode === mode ? "border-primary bg-accent text-accent-foreground" : "hover:bg-muted",
+              )}
+            >
+              <span className="font-semibold">{m.label}</span>
+              <span className={cn("text-xs", m.mode !== mode && "text-muted-foreground")}>{m.hint}</span>
+            </button>
+          ))}
+        </div>
         {turns.length === 0 ? (
-          <div className="flex flex-col gap-3 p-5">
+          <div className="flex flex-col gap-3 p-4 sm:p-5">
             <p className="max-w-[60ch]">
-              어떤 상품인지 아래에 적어 주세요. 크기, 재료, 쓰는 사람, 빼고 싶은 단어까지 적으면 그에 맞는 키워드를
-              네이버에서 조회해 표로 보여 줘요.
+              {mode === "single"
+                ? "상품 링크를 넣으면 상세페이지를 읽고 그 상품에 맞는 키워드를 찾아요. 링크가 없으면 크기, 재료, 쓰는 사람, 빼고 싶은 단어를 글로 적어 주세요."
+                : "상품 이름을 쉼표나 줄바꿈으로 나눠 적으면 상품마다 키워드 표가 따로 나와요. 고르고 복사하는 것도 상품마다 따로 해요."}
             </p>
             <ConnectNotice />
           </div>
@@ -86,9 +107,11 @@ const Conversation = ({ models }: { models: AiModel[] }) => {
                 <TurnEntry
                   turn={turn}
                   picked={picked}
-                  onToggle={toggle}
+                  busy={!!pending}
+                  onPick={(product, rows, on) => pick(mode, product, rows, on)}
                   onStop={() => stop(turn.id)}
-                  onRetry={waiting ? undefined : () => void send(turn.question, model, turn.id)}
+                  onRetry={(paste) => void send({ mode, question: turn.question, model, paste, retryOf: turn.id })}
+                  onSearchAgain={(product) => void send({ mode, question: product, model })}
                 />
               </li>
             ))}
@@ -96,73 +119,38 @@ const Conversation = ({ models }: { models: AiModel[] }) => {
         )}
         <div className="sticky bottom-0 z-20 mt-auto flex flex-col gap-2 rounded-b-lg border-t bg-card p-3 sm:p-4">
           <p role="status" className="sr-only">
-            {waiting ? STAGE_LABEL[last.stage] : last?.answer ? "답이 왔어요." : ""}
+            {pending ? pending.stage : last?.answer ? "답이 왔어요." : ""}
           </p>
-          {picked.length > 0 && (
+          {pickedCount > 0 && (
             <Button
               variant="link"
               className="h-8 self-start px-0 xl:hidden"
               onClick={() => panelRef.current?.scrollIntoView()}
             >
-              고른 키워드 {picked.length}개 보기
+              고른 키워드 {pickedCount}개 보기
             </Button>
           )}
+          {pending && pending.mode !== mode && (
+            <p className="text-sm text-muted-foreground">
+              다른 입력 방식의 답을 기다리는 중이에요. 끝나면 보낼 수 있어요.
+            </p>
+          )}
           <Composer
+            mode={mode}
             models={models}
             model={model}
             onModelChange={setModelId}
-            waiting={waiting}
-            onSend={(text) => void send(text, model)}
+            waiting={!!pending}
+            onSend={(question) => void send({ mode, question, model })}
           />
         </div>
       </section>
-      <div ref={panelRef} className="min-w-0 scroll-mt-4 xl:sticky xl:top-4">
-        <PickedPanel picked={picked} onRemove={toggle} />
+      <div
+        ref={panelRef}
+        className="min-w-0 scroll-mt-4 xl:sticky xl:top-4 xl:max-h-[calc(100dvh-2rem)] xl:overflow-y-auto"
+      >
+        <PickedPanel groups={picked} onRemove={(product, row) => pick(mode, product, [row], false)} />
       </div>
     </div>
-  );
-};
-
-interface TurnProps {
-  turn: Turn;
-  picked: AiKeyword[];
-  onToggle: (row: AiKeyword) => void;
-  onStop: () => void;
-  onRetry?: () => void; // 다른 답을 기다리는 동안에는 없다
-}
-
-/** 장부 한 칸: 질문이 제목이고 그 아래에 답과 키워드 표가 온다. AI 글은 글자로만 그린다. */
-const TurnEntry = ({ turn, picked, onToggle, onStop, onRetry }: TurnProps) => {
-  const { question, modelLabel, answer, problem } = turn;
-  return (
-    <article className="flex flex-col gap-4 p-4 sm:p-5">
-      <h2 className="max-w-[70ch] font-semibold wrap-anywhere whitespace-pre-wrap">{question}</h2>
-      {answer ? (
-        <>
-          {answer.text && <p className="max-w-[70ch] wrap-anywhere whitespace-pre-wrap">{answer.text}</p>}
-          {answer.keywords.length > 0 && (
-            <KeywordTable rows={answer.keywords} notice={answer.notice} picked={picked} onToggle={onToggle} />
-          )}
-          <p className="text-xs text-muted-foreground">{modelLabel}의 답</p>
-        </>
-      ) : problem ? (
-        <StateBox tone={problem.stopped ? "muted" : "error"}>
-          {problem.message}{" "}
-          <Button variant="link" disabled={!onRetry} onClick={onRetry}>
-            다시 보내기
-          </Button>
-        </StateBox>
-      ) : (
-        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          <span>
-            <b className="font-semibold text-foreground">{STAGE_LABEL[turn.stage]}</b> · {modelLabel}, 길면 몇 분
-            걸려요.
-          </span>
-          <Button size="sm" variant="outline" onClick={onStop}>
-            멈추기
-          </Button>
-        </div>
-      )}
-    </article>
   );
 };

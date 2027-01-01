@@ -1,5 +1,5 @@
 import { callApi, callHelper } from "@/shared/api";
-import type { HelperStatus, HubUsage, KeywordDetails, VolumeRow } from "@/shared/types";
+import type { HelperStatus, HubUsage, KeywordDetails, ProductInfo, VolumeRow } from "@/shared/types";
 
 import type { Backends } from "./answer-question";
 
@@ -17,10 +17,11 @@ export const startLogin = () => callHelper<{ started: boolean }>("/login");
 export const getHub = () => callApi<HubUsage>("aiHub");
 
 export const backends: Backends = {
+  product: (model, source) => callHelper<ProductInfo>("/product", { model, ...source }),
   complete: (model, prompt, schema) => callHelper("/complete", { model, prompt, schema }),
   volumes: async (seeds) => (await callApi<{ rows: VolumeRow[] }>("aiVolumes", { seeds })).rows,
-  details: (rows) =>
+  details: (groups) =>
     callApi<KeywordDetails>("aiDetails", {
-      rows: rows.map(({ keyword, pc, mobile }) => ({ keyword, pc, mobile })),
+      groups: groups.map((rows) => rows.map(({ keyword, pc, mobile }) => ({ keyword, pc, mobile }))),
     }),
 };
