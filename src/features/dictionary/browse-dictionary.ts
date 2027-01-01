@@ -1,6 +1,6 @@
 import type { DictionaryData, DictionaryGroup, DictionaryRow } from "@/shared/types";
 
-/** 네이버 쇼핑 대분류. 서버(apps-script/logic.js의 INSIGHT_CATEGORIES)와 같은 이름. */
+/** 스마트스토어 대분류. 시트 `목차` 탭의 대분류와 같은 이름. */
 export const TOP_CATEGORIES = [
   "식품",
   "생활/건강",
@@ -12,6 +12,7 @@ export const TOP_CATEGORIES = [
   "출산/육아",
   "스포츠/레저",
   "여가/생활편의",
+  "도서",
 ];
 
 const BATCH_ROWS = 20_000; // 한 번에 받는 키워드 수. 작으면 요청이 늘어 전체가 늦어지고, 크면 첫 화면이 늦다
