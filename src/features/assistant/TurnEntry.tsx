@@ -2,6 +2,7 @@ import { StateBox } from "@/shared/components/StateBox";
 import { Button } from "@/shared/components/ui/button";
 import type { AiKeyword } from "@/shared/types";
 
+import { AnalysisSteps } from "./AnalysisSteps";
 import { KeywordTable, TableGuide } from "./KeywordTable";
 import { PasteForm } from "./PasteForm";
 import { ProductRead } from "./ProductRead";
@@ -56,6 +57,9 @@ export const TurnEntry = ({ turn, picked, busy, onPick, onStop, onRetry, onSearc
             />
           )}
           {section === firstTable && <TableGuide />}
+          {section.steps && section.keywords.length > 0 && (
+            <AnalysisSteps steps={section.steps} rows={section.keywords} read={read} />
+          )}
         </section>
       ))}
       {answer && <p className="text-xs text-muted-foreground">{modelLabel}의 답</p>}

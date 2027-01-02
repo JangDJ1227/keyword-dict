@@ -69,8 +69,10 @@ export async function searchProducts(
     if (seeds.length === 0) seeds = [section.name];
     try {
       const rows = await backends.volumes(seeds);
-      if (rows.length > 0) found.push({ section, name: section.name, rows });
-      else section.text = nothingFound(seeds);
+      if (rows.length > 0) {
+        found.push({ section, name: section.name, rows });
+        section.steps = { seeds, found: rows.length };
+      } else section.text = nothingFound(seeds);
     } catch (err: unknown) {
       failure = err;
       section.error = err instanceof Error ? err.message : "검색량을 찾지 못했습니다.";

@@ -101,7 +101,12 @@ export interface KeywordVerdict {
   min: number; // 이 점수부터 쇼핑형
   reason: string; // 쇼핑형이 아닌 까닭
   checkedAt: string; // source가 saved일 때 확인한 날(ISO)
+  calc?: ScoreCalc | null; // 점수를 낸 값
 }
+
+/** 점수 = (clicks ÷ 검색량) ÷ (refClicks ÷ refTotal). 전에 확인한 키워드는 기준 키워드(ref)만 안다. */
+export type ScoreCalc =
+  { ref: string; clicks: number; refClicks: number; refTotal: number } | { ref: string; clicks?: undefined };
 
 export interface KeywordDetails {
   groups: KeywordVerdict[][]; // 보낸 상품 순서 그대로

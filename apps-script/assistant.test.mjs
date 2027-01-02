@@ -94,7 +94,15 @@ describe("상담 조회 횟수", () => {
     c.naverKeywords = () => [{ relKeyword: "식탁의자", monthlyPcQcCnt: 500, monthlyMobileQcCnt: 500 }];
     c.insightRequest = (x) => x;
     const out = plain(c.aiDetails({ groups: [rows(["의자", 1000])] }));
-    expect(out.groups[0][0]).toMatchObject({ type: "쇼핑형", source: "now", score: 2 });
+    expect(out.groups[0][0]).toMatchObject({
+      type: "쇼핑형",
+      source: "now",
+      score: 2,
+      calc: { ref: "식탁의자", clicks: 100, refClicks: 50, refTotal: 1000 },
+    });
+    // 전에 확인한 것은 기준 키워드만 알린다
+    c.aiLookup = () => ({ 의자: entry("가구/인테리어", "쇼핑형", "네이버", 0.5) });
+    expect(plain(c.aiDetails({ groups: [rows(["의자", 1000])] })).groups[0][0].calc).toEqual({ ref: "식탁의자" });
     expect(out.hub).toEqual({ used: 8, limit: 500 });
     expect(out.notice).toBe("");
   });

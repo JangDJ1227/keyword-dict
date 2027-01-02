@@ -264,8 +264,18 @@ export async function mockServer(body: Body): Promise<Env> {
       hubUsed += groups.length * 3;
       const verdicts = groups.map((g) =>
         g.map(({ keyword }, i): KeywordVerdict => {
-          const [, , , , category, verdict] = AI_ROWS[i % AI_ROWS.length];
-          return { keyword, category: category.replace("{}", g[0].keyword), min: MIN, ...verdict };
+          const [, pc, mobile, , category, verdict] = AI_ROWS[i % AI_ROWS.length];
+          const calc = {
+            now: {
+              ref: "예시기준",
+              clicks: (pc + mobile) * (verdict.score ?? 0) * 0.05,
+              refClicks: 1_000,
+              refTotal: 20_000,
+            },
+            saved: { ref: "예시기준" },
+            "": null,
+          }[verdict.source];
+          return { keyword, category: category.replace("{}", g[0].keyword), min: MIN, ...verdict, calc };
         }),
       );
       return { ok: true, data: { groups: verdicts, hub: hub(), notice: "" } };
