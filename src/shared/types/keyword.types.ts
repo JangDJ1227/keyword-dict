@@ -77,3 +77,64 @@ export interface Status {
   mock: boolean;
   hasKeys: boolean;
 }
+
+/** 이번 달 상담 몫의 네이버 조회 수와 한도. */
+export interface HubUsage {
+  used: number;
+  limit: number;
+}
+
+export interface VolumeRow {
+  keyword: string;
+  pc: number;
+  mobile: number;
+  competition: string;
+}
+
+/** 유형과 그 근거. 쇼핑인사이트(API HUB)로 확인한 것만 쇼핑형·검색형이 된다. */
+export interface KeywordVerdict {
+  keyword: string;
+  type: string; // 쇼핑형·검색형·미확인
+  category: string; // 사전에 없으면 빈 값
+  source: "now" | "saved" | ""; // 방금 확인, 전에 확인해 둠, 확인 못 함
+  score: number | null; // 검색당 쇼핑 클릭. 그 분야의 기준 키워드가 1
+  min: number; // 이 점수부터 쇼핑형
+  reason: string; // 쇼핑형이 아닌 까닭
+  checkedAt: string; // source가 saved일 때 확인한 날(ISO)
+}
+
+export interface KeywordDetails {
+  groups: KeywordVerdict[][]; // 보낸 상품 순서 그대로
+  hub: HubUsage;
+  notice: string; // 일부를 확인하지 못했을 때의 까닭
+}
+
+/** 상담 표 한 줄. */
+export type AiKeyword = VolumeRow & KeywordVerdict;
+
+/** 도우미가 상세페이지에서 읽은 상품 내용. */
+export interface ProductInfo {
+  name: string;
+  kind: string;
+  summary: string;
+  materials: string[];
+  sizes: string[];
+  features: string[];
+  uses: string[];
+  audience: string[];
+  sections: string[]; // 상세페이지에 나온 순서
+  unclear: string[]; // 적혀 있지 않거나 서로 어긋나는 것
+  image_count: number;
+}
+
+export interface AiModel {
+  id: string;
+  label: string;
+}
+
+/** 이 PC 도우미(tools/ai-helper.py)의 상태. */
+export interface HelperStatus {
+  installed: boolean;
+  connected: boolean;
+  models: AiModel[];
+}

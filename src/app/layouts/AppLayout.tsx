@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router";
 
 import {
   BooksIcon,
+  ChatTextIcon,
   ClipboardTextIcon,
   GearSixIcon,
   ListChecksIcon,
@@ -20,6 +21,7 @@ import type { Status } from "@/shared/types";
 const MENU = [
   { to: "/dictionary", label: "카테고리별 키워드", icon: BooksIcon },
   { to: "/", label: "키워드 고르기", icon: ListChecksIcon },
+  { to: "/chat", label: "키워드 상담", icon: ChatTextIcon },
   { to: "/results", label: "결과·복사", icon: ClipboardTextIcon },
   { to: "/settings", label: "설정", icon: GearSixIcon },
 ];

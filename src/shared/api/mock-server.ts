@@ -1,4 +1,12 @@
-import type { Candidate, Category, DictionaryRow, KeywordResult, MarketLink, WordLists } from "@/shared/types";
+import type {
+  Candidate,
+  Category,
+  DictionaryRow,
+  KeywordResult,
+  KeywordVerdict,
+  MarketLink,
+  WordLists,
+} from "@/shared/types";
 
 // 웹앱 주소(VITE_API_URL)가 없을 때 쓰는 브라우저 안 가짜 서버. 실제 서버(apps-script/Code.js)와 같은 action 이름·응답 모양.
 // shortcut: 어린이 단어·브랜드 판정은 서버 로직의 단순판이다. 실제 판정은 apps-script/logic.js가 기준.
@@ -146,6 +154,30 @@ function makeDictionary(top: string, mids: string[]) {
   return { paths, codes: mids.flatMap(() => ["50000001", "50000002", "", "50000004"]), markets, rows };
 }
 
+/** 가짜 상담 표. 방금 확인·전에 확인·클릭 적음·확인 못 함과 아주 긴 키워드를 한 번에 볼 수 있다. {}에는 찾은 말이 들어간다. */
+const MIN = 0.27;
+const AI_ROWS: [string, number, number, string, string, Omit<KeywordVerdict, "keyword" | "category" | "min">][] = [
+  ["{}", 11_110, 55_550, "높음", "예시 분류>예시 {}", ok("now", 1.62)],
+  ["예시 대용량{}", 980, 7_650, "낮음", "예시 분류>예시 {}", ok("saved", 0.84)],
+  ["예시 새로나온{}", 700, 6_000, "중간", "", no("", null, "API HUB로 확인하지 못함")],
+  ["예시 손잡이{}", 1_230, 4_560, "중간", "예시 분류>예시 {}", ok("now", 0.31)],
+  ["예시 {}세척법", 320, 2_220, "낮음", "예시 분류>예시 세척용품", no("now", 0.05, "쇼핑 클릭이 적음")],
+  ["예시로만든아주아주긴손잡이달린대용량스테인리스보온보냉{}세트", 5, 5, "", "", no("", null, "검색량이 너무 적음")],
+];
+
+function ok(source: "now" | "saved", score: number) {
+  return { type: "쇼핑형", source, score, reason: "", checkedAt: source === "saved" ? "2026-12-20T00:00:00.000Z" : "" };
+}
+function no(source: "now" | "", score: number | null, reason: string) {
+  return { type: "미확인", source, score, reason, checkedAt: "" };
+}
+
+/** 가짜 도우미도 같은 키워드를 고르도록 함께 쓴다. */
+export const mockKeywords = (base: string) => AI_ROWS.map(([name]) => name.replace("{}", base));
+
+let hubUsed = 14;
+const hub = () => ({ used: hubUsed, limit: 500 });
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function mockServer(body: Body): Promise<Env> {
@@ -211,6 +243,33 @@ export async function mockServer(body: Body): Promise<Env> {
     case "saveLists":
       state.lists = body.lists as WordLists;
       return { ok: true, data: null };
+    case "aiHub":
+      return { ok: true, data: hub() };
+    case "aiVolumes": {
+      await wait(800);
+      const base = (body.seeds as string[])[0];
+      // 상품 이름에 "오류"를 넣으면 그 상품만 실패한 모습을 볼 수 있다
+      if (base.includes("오류")) return { ok: false, code: "NAVER", error: "예시 오류: 네이버가 응답하지 않았습니다." };
+      const names = mockKeywords(base);
+      return {
+        ok: true,
+        data: {
+          rows: AI_ROWS.map(([, pc, mobile, competition], i) => ({ keyword: names[i], pc, mobile, competition })),
+        },
+      };
+    }
+    case "aiDetails": {
+      await wait(1200);
+      const groups = body.groups as { keyword: string }[][];
+      hubUsed += groups.length * 3;
+      const verdicts = groups.map((g) =>
+        g.map(({ keyword }, i): KeywordVerdict => {
+          const [, , , , category, verdict] = AI_ROWS[i % AI_ROWS.length];
+          return { keyword, category: category.replace("{}", g[0].keyword), min: MIN, ...verdict };
+        }),
+      );
+      return { ok: true, data: { groups: verdicts, hub: hub(), notice: "" } };
+    }
     default:
       return { ok: false, code: "ACTION", error: `알 수 없는 요청: ${body.action}` };
   }

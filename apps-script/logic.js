@@ -320,3 +320,87 @@ function gradeTrial(samples) {
   var correct = decided.filter(function (s) { return s.type === s.answer; }).length;
   return { decided: decided.length, correct: correct, pass: samples.length === 100 && decided.length >= TRIAL_MIN_DECIDED && correct >= decided.length * TRIAL_MIN_RATE };
 }
+
+// ---- 키워드 상담(assistant.js) ----
+
+/** 네이버 keywordList → AI에게 보여 줄 줄. 시작 키워드 먼저, 나머지는 검색량 많은 순. */
+function aiVolumeRows(list, seeds, exclude, max) {
+  var first = seeds.map(normWord);
+  var seen = Object.create(null);
+  return (list || [])
+    .map(function (x) {
+      return { keyword: String(x.relKeyword || '').trim(), pc: parseVolume(x.monthlyPcQcCnt), mobile: parseVolume(x.monthlyMobileQcCnt), competition: ['낮음', '중간', '높음'].indexOf(x.compIdx) >= 0 ? x.compIdx : '' };
+    })
+    .filter(function (r) {
+      var k = normWord(r.keyword);
+      // 시작 키워드에 직접 넣은 말(예: 아기의자)은 제외어가 있어도 남긴다
+      if (!k || seen[k] || (first.indexOf(k) < 0 && containsAny(k, exclude))) return false;
+      seen[k] = true;
+      return true;
+    })
+    .sort(function (a, b) {
+      return (first.indexOf(normWord(b.keyword)) >= 0) - (first.indexOf(normWord(a.keyword)) >= 0) || b.pc + b.mobile - a.pc - a.mobile;
+    })
+    .slice(0, max);
+}
+
+/** `분류` 탭 한 줄 → 상담에 쓰는 값. */
+function aiEntry(r) {
+  return { top: String(r[1]), path: String(r[12] || r[2]), type: String(r[5] || '미확인'), basis: String(r[6]), score: r[7] === '' ? null : Number(r[7]), status: String(r[8]), date: r[10] };
+}
+
+/** 화면이 보낸 상품별 키워드. 모두 합해 max개까지만 본다. */
+function aiGroups(groups, max) {
+  return (Array.isArray(groups) ? groups : []).map(function (g) {
+    return (Array.isArray(g) ? g : [])
+      .filter(function (r) { return r && normWord(r.keyword) && max-- > 0; })
+      .map(function (r) { return { keyword: String(r.keyword), total: (Number(r.pc) || 0) + (Number(r.mobile) || 0) }; });
+  });
+}
+
+/** 네이버로 이미 확인한 것을 빼고 묶는다. 사전에 없는 키워드는 같은 상품의 키워드에 가장 많은 대분류로 본다. */
+function aiChunks(groups, dict) {
+  var todo = [];
+  var seen = Object.create(null);
+  groups.forEach(function (rows) {
+    var count = {};
+    var top = '';
+    rows.forEach(function (r) {
+      var e = dict[normWord(r.keyword)];
+      if (!e || !INSIGHT_CATEGORIES[e.top]) return;
+      count[e.top] = (count[e.top] || 0) + 1;
+      if (!top || count[e.top] > count[top]) top = e.top;
+    });
+    rows.forEach(function (r) {
+      var k = normWord(r.keyword);
+      var e = dict[k];
+      if (seen[k] || r.total < MIN_VOLUME || (e && e.basis === '네이버')) return;
+      seen[k] = true;
+      todo.push({ keyword: r.keyword, category: e ? e.top : top });
+    });
+  });
+  return chunkByCategory(todo);
+}
+
+/**
+ * 키워드 하나의 유형과 근거. score: 방금 쇼핑인사이트로 낸 점수, null·없음 = 확인 못 함.
+ * source: 'now' 방금 확인 | 'saved' 전에 확인해 사전에 적어 둔 값 | '' 확인 못 함. 점수는 기준 키워드를 1로 본 "검색당 쇼핑 클릭".
+ */
+function aiVerdict(row, entry, score) {
+  var now = typeof score === 'number';
+  var saved = !now && !!entry && entry.basis === '네이버';
+  var value = now ? score : saved ? entry.score : null;
+  var type = now ? classifyType(score) : saved ? entry.type : '미확인';
+  var reason = '';
+  if (type !== '쇼핑형') {
+    if (row.total < MIN_VOLUME) reason = '검색량이 너무 적음';
+    else if (!now && !saved) reason = 'API HUB로 확인하지 못함';
+    else if (value === 0 || (saved && entry.status === '클릭없음')) reason = '쇼핑 클릭 없음';
+    else reason = '쇼핑 클릭이 적음';
+  }
+  return {
+    keyword: row.keyword, type: type, category: entry ? entry.path : '', source: now ? 'now' : saved ? 'saved' : '',
+    score: value === null ? null : Math.floor(value * 100 + 1e-9) / 100, min: SHOPPING_MIN, reason: reason,
+    checkedAt: saved && entry.date ? new Date(entry.date).toISOString() : '',
+  };
+}
