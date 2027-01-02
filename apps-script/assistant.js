@@ -30,12 +30,13 @@ function aiDetails(b) {
   var chunks = aiChunks(groups, dict);
   var hub = aiHub();
   var judged = {};
+  var calcs = {};
   var notice = '';
   var allowed = chunks.slice(0, Math.max(0, hub.limit - hub.used));
   if (allowed.length < chunks.length) notice = '이번 달 상담 몫 조회를 다 써서 일부 키워드는 확인하지 못했어요.';
   if (allowed.length) {
     try {
-      aiJudge(allowed, all, judged);
+      aiJudge(allowed, all, judged, calcs);
     } catch (err) {
       notice = 'API HUB 확인을 끝내지 못했어요. ' + (err.code ? err.message : '네이버 응답 오류');
     }
@@ -44,7 +45,10 @@ function aiDetails(b) {
     groups: groups.map(function (g) {
       return g.map(function (r) {
         var k = normWord(r.keyword);
-        return aiVerdict(r, dict[k], judged[k]);
+        var v = aiVerdict(r, dict[k], judged[k]);
+        var top = v.source === 'saved' && INSIGHT_CATEGORIES[dict[k].top];
+        v.calc = v.source === 'now' ? calcs[k] : top ? { ref: top.ref } : null;
+        return v;
       });
     }),
     hub: aiHub(),
@@ -67,8 +71,8 @@ function aiLookup(keywords) {
   return out;
 }
 
-/** 묶음마다 쇼핑인사이트를 불러 out에 {키워드: 점수}를 채운다. 중간에 멈춰도 확인한 것은 남는다. 성공한 조회만 이번 달 횟수에 더한다. */
-function aiJudge(chunks, rows, out) {
+/** 묶음마다 쇼핑인사이트를 불러 out에 {키워드: 점수}를, calcs에 점수를 낸 값을 채운다. 중간에 멈춰도 확인한 것은 남는다. 성공한 조회만 이번 달 횟수에 더한다. */
+function aiJudge(chunks, rows, out, calcs) {
   var volumes = {};
   rows.forEach(function (r) { volumes[normWord(r.keyword)] = r.total; });
   var refs = [];
@@ -89,7 +93,12 @@ function aiJudge(chunks, rows, out) {
     part.forEach(function (c, k) {
       if (!clicks[k]) return;
       var clk = sumClicks(clicks[k]);
-      c.rows.forEach(function (r) { out[normWord(r.keyword)] = shoppingScore(r.keyword, INSIGHT_CATEGORIES[c.category].ref, clk, volumes); });
+      var ref = INSIGHT_CATEGORIES[c.category].ref;
+      c.rows.forEach(function (r) {
+        var key = normWord(r.keyword);
+        out[key] = shoppingScore(r.keyword, ref, clk, volumes);
+        calcs[key] = { ref: ref, clicks: clk[key] || 0, refClicks: clk[normWord(ref)] || 0, refTotal: volumes[normWord(ref)] || 0 };
+      });
     });
   }
 }

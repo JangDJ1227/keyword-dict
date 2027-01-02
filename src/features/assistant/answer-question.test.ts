@@ -41,6 +41,7 @@ it("지어낸 말과 겹친 말을 버리고, 쇼핑형 먼저 검색량 순으�
   const b = setup(seeds, { reply: "까닭", picks: ["컵 세척", "유리컵", "유리 컵", "지어낸 컵", "머그컵"] });
   const { sections } = await answerQuestion(question, b, ignore);
   expect(b.volumes).toHaveBeenCalledWith(["컵"]);
+  expect(sections[0].steps).toEqual({ seeds: ["컵"], found: 3 });
   expect(sections[0].keywords.map((k) => [k.keyword, k.type])).toEqual([
     ["머그컵", "쇼핑형"],
     ["유리 컵", "쇼핑형"],

@@ -18,7 +18,14 @@ export interface Section {
   name: string;
   text: string;
   keywords: AiKeyword[];
+  steps?: Steps;
   error?: string;
+}
+
+/** 화면에 보일 분석 과정. */
+export interface Steps {
+  seeds: string[];
+  found: number;
 }
 
 export interface Answer {
@@ -197,5 +204,8 @@ export async function answerQuestion(
 
   onStage("API HUB로 유형 확인하는 중");
   const { keywords, notice } = await verify([rows], backends);
-  return { sections: [{ name: "", text: second.reply, keywords: keywords[0] }], notice };
+  return {
+    sections: [{ name: "", text: second.reply, keywords: keywords[0], steps: { seeds, found: found.length } }],
+    notice,
+  };
 }
